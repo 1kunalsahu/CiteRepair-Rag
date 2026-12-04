@@ -17,3 +17,5 @@ The same reserved ASQA ID was rerun in `results/smoke-metric-audit`; no new ques
 The same ID was rerun after adding the numeric-detail extraction guard in `results/smoke-atom-guard` (51.32 s). Ollama again reported full GPU placement. One atomic output omitted 1958; the run logged a fallback to the original sentence. This run validates that specific guard, not the general accuracy of atomic decomposition.
 
 After CECR scoring and NLI length-guard changes, `results/smoke-cecr-guard` completed on the same ID in 18.86 s with warmed generation and embedding caches. It recorded factual-mismatch features and full GPU placement. This cached time must not be compared with cold-start or uncached inference throughput.
+
+The latest same-ID smoke, `results/smoke-joint-check`, completed in 15.41 s with warmed caches. It exercised the current five-method pipeline but did not require multi-source verification on this question.
