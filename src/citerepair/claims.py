@@ -13,6 +13,18 @@ def citation_ids(text):
     return sorted({int(n) for match in CITATION.finditer(text) for n in re.findall(r'\d+', match.group())})
 
 
+def safe_atoms(source, atoms):
+    """Reject malformed decomposition or loss of explicit numeric facts."""
+    valid = isinstance(atoms, list) and 1 <= len(atoms) <= 5 and all(
+        isinstance(atom, str) and len(atom.split()) >= 3 for atom in atoms
+    )
+    if valid:
+        source_numbers = set(re.findall(r'\b\d+(?:[.,]\d+)*\b', source))
+        atom_numbers = set(re.findall(r'\b\d+(?:[.,]\d+)*\b', ' '.join(atoms)))
+        valid = source_numbers <= atom_numbers
+    return (atoms, False) if valid else ([source], True)
+
+
 @dataclass
 class Claim:
     id: int

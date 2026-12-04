@@ -1,6 +1,6 @@
 import copy
 import pytest
-from citerepair.claims import segment, citation_ids, strip_citations, render, Claim
+from citerepair.claims import segment, citation_ids, strip_citations, render, Claim, safe_atoms
 from citerepair.repair import select, minimal_set, METHODS, contrastive_edges
 from citerepair.evaluation import evaluate, ratio
 from citerepair.experiments import enforce, reserve_smoke
@@ -31,6 +31,13 @@ def test_exact_render(text):
 
 def test_grouped_citations():
     assert citation_ids('Claim [1, 2][3][1].') == [1, 2, 3]
+
+
+def test_atomic_extraction_rejects_lost_numeric_detail():
+    source = 'Fontaine scored 13 goals in 1958.'
+    assert safe_atoms(source, ['Fontaine scored 13 goals.']) == ([source], True)
+    assert safe_atoms(source, ['Fontaine scored 13 goals in 1958.']) == ([source], False)
+    assert safe_atoms(source, ['Fontaine', 'scored', '13']) == ([source], True)
 
 
 @pytest.mark.parametrize('method', METHODS)

@@ -13,3 +13,5 @@ No batch/context sweep or optimization claim is made. Such tuning requires manua
 ## Revalidation after metric changes
 
 The same reserved ASQA ID was rerun in `results/smoke-metric-audit`; no new question was added to the ledger. End-to-end elapsed time was 30.20 s with warmed caches. Qwen generation decoded 634 tokens in 19.74 s (32.12 tokens/s); claim extraction decoded 87 in 2.60 s (33.52 tokens/s). Ollama again reported full placement at 2,675,410,206/2,675,410,206 bytes. The 28 telemetry samples reached 98% utilization, 2,750 MiB VRAM, 52 C and 34.73 W. Warm-cache and cold-start times are not interchangeable. Checkpoint resume skipped the completed question.
+
+The same ID was rerun after adding the numeric-detail extraction guard in `results/smoke-atom-guard` (51.32 s). Ollama again reported full GPU placement. One atomic output omitted 1958; the run logged a fallback to the original sentence. This run validates that specific guard, not the general accuracy of atomic decomposition.

@@ -6,6 +6,7 @@
 - [x] Fix malformed atomic extraction and pass one-question ASQA smoke with five methods and verified checkpoint resume.
 - [ ] Audit and complete methods, baselines, ablations and extended metrics against full master prompt.
 - [x] Correct automatic metric denominators and add invalid-reference filtering to SCCR with synthetic tests.
+- [x] Add numeric-detail guard to atomic extraction; rerun the same reserved smoke question and verify resume.
 - [x] Verify secondary Ollama model download without running cross-model inference.
 - [x] Produce and visually inspect six-page proposal PDF.
 - [ ] Render/inspect DOCX pages; Word COM export stalled previously.

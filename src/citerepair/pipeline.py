@@ -1,7 +1,7 @@
 from dataclasses import asdict
 import json
 import time
-from .claims import segment, render
+from .claims import segment, render, safe_atoms
 from .models import Ollama, HuggingFace
 from .retrieval import retrieve
 from .repair import build_features, select
@@ -43,14 +43,9 @@ def run_question(row, cfg, methods, mode, provenance):
                 raise RuntimeError('Atomic extraction IDs invalid')
             extraction_warnings = []
             for c in claims:
-                atoms = mapping[c.id]
-                if not 1 <= len(atoms) <= 5 or not all(isinstance(a, str) and len(a.split()) >= 3 for a in atoms):
-                    # Conservative sentence fallback retains the source proposition.
-                    # It is recorded and cannot be presented as verified decomposition.
-                    c.atoms = [c.text]
-                    extraction_warnings.append({'claim_id': c.id, 'reason': 'malformed_llm_atoms_sentence_fallback'})
-                else:
-                    c.atoms = atoms
+                c.atoms, fallback = safe_atoms(c.text, mapping[c.id])
+                if fallback:
+                    extraction_warnings.append({'claim_id': c.id, 'reason': 'malformed_or_numeric_detail_lost_sentence_fallback'})
             return {'answer': answer, 'claims': [asdict(c) for c in claims], 'extraction_warnings': extraction_warnings, 'llm_events': llm.events, 'model_digest': model_digest}
         finally:
             llm.unload_all()
