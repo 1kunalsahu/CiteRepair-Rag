@@ -1,0 +1,92 @@
+"""Independent evaluator probabilities, explicit denominators, no invented gold."""
+import re
+import string
+from .claims import strip_citations
+
+
+def ratio(numerator, denominator):
+    return numerator / denominator if denominator else None
+
+
+def normalize(text):
+    text = text.lower().translate(str.maketrans('', '', string.punctuation))
+    return ' '.join(re.sub(r'\b(a|an|the)\b', ' ', text).split())
+
+
+def evaluate(answer, final, claims, decisions, docs, probabilities, cfg, qa_pairs=None, removed=False):
+    doc_ids = [d['id'] for d in docs]
+    pos = 0
+    supported_claims = retained_supported = supported_cited = unsupported = contradicted = 0
+    citation_count = citation_supported = repaired = eligible = false_repairs = originally_valid = laundering = changes = kept_count = 0
+    invalid_ids = erroneous = incorrect_attribution = redundant = multi_evidence = multi_evidence_sufficient = 0
+    per_claim = []
+    for claim, decision in zip(claims, decisions, strict=True):
+        atom_probs = []
+        for _ in claim.atoms:
+            atom_probs.append(dict(zip(doc_ids, probabilities[pos:pos + len(docs)], strict=True)))
+            pos += len(docs)
+        def valid(ids):
+            return all(any(p.get(i, {}).get('entailment', 0) >= cfg['entailment_threshold'] and p.get(i, {}).get('contradiction', 1) <= cfg['contradiction_threshold'] for i in ids) for p in atom_probs)
+        has_support = valid(doc_ids)
+        before = bool(claim.citations) and valid(claim.citations)
+        kept = not (removed and decision['unsupported'])
+        after = kept and bool(decision['citations']) and valid(decision['citations'])
+        changed = decision['citations'] != claim.citations
+        supported_claims += has_support
+        retained_supported += has_support and kept
+        eligible += has_support and not before
+        erroneous += not before
+        repaired += has_support and not before and after and changed
+        originally_valid += before
+        false_repairs += before and changed and not after
+        changes += changed
+        laundering += changed and bool(decision['citations']) and not has_support and kept
+        incorrect_attribution += has_support and kept and not after
+        if kept:
+            kept_count += 1
+            supported_cited += after
+            unsupported += not has_support
+            contradicted += any(p.get(i, {}).get('contradiction', 0) >= cfg['entailment_threshold'] for p in atom_probs for i in decision['citations'])
+            for i in decision['citations']:
+                citation_count += 1
+                invalid_ids += i not in doc_ids
+                citation_supported += any(p.get(i, {}).get('entailment', 0) >= cfg['entailment_threshold'] and p.get(i, {}).get('contradiction', 1) <= cfg['contradiction_threshold'] for p in atom_probs)
+            if len(decision['citations']) > 1:
+                multi_evidence += 1
+                multi_evidence_sufficient += after
+                # An individually removable citation is redundant under the
+                # independent atomic-evidence proxy, not a joint NLI verdict.
+                redundant += sum(valid([j for j in decision['citations'] if j != i]) for i in decision['citations'])
+        per_claim.append({'id': claim.id, 'supported': has_support, 'before_valid': before, 'after_valid': after, 'kept': kept, 'changed': changed})
+    precision = ratio(citation_supported, citation_count)
+    recall = ratio(supported_cited, kept_count)
+    f1 = None if precision is None or recall is None else (2 * precision * recall / (precision + recall) if precision + recall else 0)
+    short_answers = [q['short_answers'] for q in qa_pairs or [] if q.get('short_answers')]
+    normalized_final = ' ' + normalize(strip_citations(final)) + ' '
+    correctness = ratio(sum(any(' ' + normalize(a) + ' ' in normalized_final for a in aliases) for aliases in short_answers), len(short_answers))
+    initially_unsupported = len(claims) - supported_claims
+    text_preserved = strip_citations(answer) == strip_citations(final)
+    return {'citation_precision': precision, 'citation_recall': recall, 'citation_f1': f1,
+            'repair_success_rate': ratio(repaired, eligible), 'repair_precision': ratio(repaired, changes),
+            'false_repair_rate': ratio(false_repairs, originally_valid),
+            'citation_laundering_rate': ratio(laundering, initially_unsupported),
+            'invalid_citation_rate': ratio(invalid_ids, citation_count),
+            'redundant_citation_rate_proxy': ratio(redundant, citation_count),
+            'multi_evidence_sufficiency_proxy': ratio(multi_evidence_sufficient, multi_evidence),
+            'incorrect_attribution_rate': ratio(incorrect_attribution, len(claims)),
+            'response_hallucination_proxy': float(bool(unsupported)) if kept_count else None,
+            'unsupported_claim_rate': ratio(unsupported, kept_count), 'contradiction_rate': ratio(contradicted, kept_count),
+            'supported_claim_retention': ratio(retained_supported, supported_claims),
+            'supported_claim_deletion_rate': ratio(supported_claims - retained_supported, supported_claims),
+            'exact_text_preservation': float(text_preserved),
+            'newly_introduced_hallucination_rate': 0.0 if text_preserved else None,
+            'answer_correctness_short_answer_em': correctness,
+            'answer_length_chars': len(strip_citations(final)),
+            'factual_claims_before': len(claims), 'factual_claims_after': kept_count,
+            'abstention_rate': ratio(sum(d.get('reason') in ('abstain', 'selective_abstention') for d in decisions), len(claims)),
+            'unresolved_citation_rate': ratio(sum(k and not v['after_valid'] for k, v in zip((c['kept'] for c in per_claim), per_claim)), kept_count),
+            'repair_coverage': ratio(sum(c['changed'] and not c['before_valid'] for c in per_claim), erroneous),
+            'detection_metrics': None, 'official_alce_metrics': None, 'retrieval_metrics': None,
+            'counts': {'claims': len(claims), 'kept': kept_count, 'citations': citation_count, 'eligible_repairs': eligible, 'originally_valid': originally_valid, 'initially_unsupported': initially_unsupported, 'initially_erroneous': erroneous, 'changes': changes, 'supported': supported_claims, 'invalid_citations': invalid_ids},
+            'claims': per_claim, 'evaluator': cfg['evaluator_model'],
+            'metric_status': 'automatic sentence-level independent NLI proxies; joint evidence, official ALCE and human labels unavailable'}

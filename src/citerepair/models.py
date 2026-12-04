@@ -1,0 +1,166 @@
+"""Sequential CUDA model adapters with explicit release and provenance."""
+import json
+import time
+import requests
+from .gpu import initialize, release
+from .storage import ROOT, Cache, read_json, write_json, digest
+
+
+def revision(model):
+    manifest = ROOT / 'models' / 'manifest.json'
+    if not manifest.exists() or model not in read_json(manifest):
+        raise RuntimeError('Run prepare-models to pin Hugging Face revisions first')
+    return read_json(manifest)[model]['revision']
+
+
+class HuggingFace:
+    def __init__(self, config):
+        self.cfg = config
+
+    def embeddings(self, texts):
+        name = self.cfg['embedding_model']
+        def compute():
+            initialize()
+            from sentence_transformers import SentenceTransformer
+            model = SentenceTransformer(name, revision=revision(name), device='cuda:0')
+            try:
+                # Keep embedding accumulation in float32 for stable similarities.
+                return model.encode(texts, batch_size=self.cfg['hf_batch'], normalize_embeddings=True, show_progress_bar=False).tolist()
+            finally:
+                del model
+                release()
+        return Cache('embeddings').get_or_compute({'model': name, 'revision': revision(name), 'texts': texts, 'normalize': True}, compute)
+
+    def classify(self, pairs, model_name=None):
+        name = model_name or self.cfg['nli_model']
+        def compute():
+            initialize()
+            import torch
+            from transformers import AutoTokenizer, AutoModelForSequenceClassification
+            tokenizer = AutoTokenizer.from_pretrained(name, revision=revision(name))
+            model = AutoModelForSequenceClassification.from_pretrained(name, revision=revision(name), torch_dtype=torch.float16).to('cuda:0').eval()
+            labels = {int(k): str(v).lower() for k, v in model.config.id2label.items()}
+            if set(labels.values()) != {'entailment', 'contradiction', 'neutral'}:
+                del model
+                release()
+                raise RuntimeError(f'Unrecognized NLI labels: {labels}')
+            output = []
+            try:
+                batch = self.cfg['hf_batch']
+                start = 0
+                while start < len(pairs):
+                    part = pairs[start:start + batch]
+                    try:
+                        encoded = tokenizer([p[0] for p in part], [p[1] for p in part], padding=True, truncation='only_first', max_length=512, return_tensors='pt').to('cuda:0')
+                        with torch.inference_mode():
+                            probs = model(**encoded).logits.float().softmax(-1).cpu().tolist()
+                        output.extend([{labels[i]: float(v) for i, v in enumerate(row)} for row in probs])
+                        del encoded
+                        start += len(part)
+                    except torch.cuda.OutOfMemoryError:
+                        if batch == 1:
+                            raise RuntimeError('NLI cannot fit with batch 1; CPU fallback forbidden')
+                        batch = max(1, batch // 2)
+                        torch.cuda.empty_cache()
+                return output
+            finally:
+                del model
+                release()
+        return Cache('nli').get_or_compute({'model': name, 'revision': revision(name), 'pairs': pairs, 'dtype': 'fp16', 'max_length': 512}, compute)
+
+    def rerank(self, pairs):
+        name = self.cfg['reranker_model']
+        def compute():
+            initialize()
+            from sentence_transformers import CrossEncoder
+            model = CrossEncoder(name, revision=revision(name), device='cuda:0', max_length=512)
+            try:
+                return model.predict(pairs, batch_size=self.cfg['hf_batch'], show_progress_bar=False).tolist()
+            finally:
+                del model
+                release()
+        return Cache('rerank').get_or_compute({'model': name, 'revision': revision(name), 'pairs': pairs}, compute)
+
+
+class Ollama:
+    def __init__(self, config):
+        self.cfg = config
+        self.base = config['ollama_url']
+        self.model = config['primary_model']
+        self.options = {'num_ctx': config['context'], 'num_batch': config['num_batch'], 'num_gpu': 999, 'temperature': 0, 'seed': config['seed'], 'num_predict': config['max_new_tokens']}
+        self.events = []
+
+    def request(self, endpoint, body=None):
+        response = requests.get(self.base + endpoint, timeout=60) if body is None else requests.post(self.base + endpoint, json=body, timeout=(30, 600))
+        response.raise_for_status()
+        value = response.json()
+        if 'error' in value:
+            raise RuntimeError(value['error'])
+        return value
+
+    def unload_all(self):
+        for model in self.request('/api/ps')['models']:
+            self.request('/api/generate', {'model': model['name'], 'keep_alive': 0})
+        deadline = time.monotonic() + 30
+        while self.request('/api/ps')['models']:
+            if time.monotonic() > deadline:
+                raise RuntimeError('Ollama failed to release model memory')
+            time.sleep(0.25)
+
+    def verify_server(self):
+        logs = sorted((ROOT / 'logs').glob('ollama-*.stderr.log'))
+        if not logs:
+            raise RuntimeError('Start project server with scripts/Start-OllamaCuda.ps1 first')
+        text = logs[-1].read_text(encoding='utf-8', errors='replace')
+        required = ['OLLAMA_VULKAN:false', 'OLLAMA_IGPU_ENABLE:false', 'HIP_VISIBLE_DEVICES:-1', 'ROCR_VISIBLE_DEVICES:-1', 'OLLAMA_NO_CLOUD:true', 'library=CUDA', 'NVIDIA GeForce RTX 4050 Laptop GPU']
+        if not all(s in text for s in required):
+            raise RuntimeError('Server CUDA-only environment not verified in logs')
+        if self.base != 'http://127.0.0.1:11435':
+            raise RuntimeError('Only the locally verified project endpoint is allowed')
+
+    def load(self):
+        self.verify_server()
+        self.unload_all()
+        release()
+        details = self.request('/api/show', {'model': self.model})
+        if not details.get('details', {}).get('quantization_level', '').startswith('Q4'):
+            raise RuntimeError('This protocol requires a 4-bit LLM')
+        for context, batch in [(self.cfg['context'], self.cfg['num_batch']), (min(1024, self.cfg['context']), 32)]:
+            self.options.update(num_ctx=context, num_batch=batch)
+            self.request('/api/generate', {'model': self.model, 'prompt': '', 'keep_alive': '5m', 'options': self.options})
+            models = self.request('/api/ps')['models']
+            selected = next((m for m in models if m['name'] == self.model), None)
+            # API size_vram/size equality is the same placement basis shown by ollama ps.
+            if selected and selected['size_vram'] >= selected['size']:
+                self.events.append({'placement': selected, 'options': dict(self.options), 'model_details': details.get('details')})
+                return selected['digest']
+            self.unload_all()
+        raise RuntimeError('Full GPU placement failed after reducing context/batch; document VRAM limitation before any alternative')
+
+    def chat(self, prompt, schema=None):
+        qwen = self.model.startswith('qwen3:')
+        body = {'model': self.model, 'stream': False, 'think': False, 'options': self.options, 'keep_alive': '5m'}
+        if qwen:
+            # Installed registry template unconditionally opens <think>, even when
+            # think=False. Use Qwen's documented non-thinking assistant prefix.
+            body.update(raw=True, prompt='<|im_start|>user\n' + prompt + '\n/no_think<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n')
+        else:
+            body['messages'] = [{'role': 'user', 'content': prompt}]
+        if schema:
+            body['format'] = schema
+        start = time.perf_counter()
+        result = self.request('/api/generate' if qwen else '/api/chat', body)
+        write_json(ROOT / 'logs' / 'inference' / (str(time.time_ns()) + '-' + digest(body)[:12] + '.json'), {'request': body, 'response': result})
+        count = result.get('eval_count', 0)
+        duration = result.get('eval_duration', 0) / 1e9
+        self.events.append({'wall_seconds': time.perf_counter() - start, 'eval_count': count, 'eval_seconds': duration, 'tokens_per_second': count / duration if duration else None, 'prompt_eval_count': result.get('prompt_eval_count'), 'prompt_eval_duration': result.get('prompt_eval_duration'), 'load_duration': result.get('load_duration'), 'done_reason': result.get('done_reason')})
+        if result.get('done_reason') == 'length':
+            raise RuntimeError('Output truncated: increase output budget/context manually; incomplete answers are not accepted')
+        content = result['response'] if qwen else result['message']['content']
+        # Some installed runners return Qwen reasoning in response rather than a
+        # separate thinking field. Only the final-answer suffix enters research data.
+        if qwen and '</think>' in content:
+            content = content.rsplit('</think>', 1)[1].strip()
+        if '<think>' in content or not content.strip():
+            raise RuntimeError('No complete final answer after reasoning separation')
+        return content

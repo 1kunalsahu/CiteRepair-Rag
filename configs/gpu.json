@@ -1,0 +1,21 @@
+{
+  "required_gpu": "NVIDIA GeForce RTX 4050 Laptop GPU",
+  "vram_gb": 6,
+  "rated_tgp_w": 140,
+  "system_ram_gb": 16,
+  "backend": "cuda",
+  "torch_device": "cuda:0",
+  "ollama_host": "http://127.0.0.1:11435",
+  "context_length": 2048,
+  "prompt_batch_tokens": 128,
+  "max_loaded_models": 1,
+  "parallel_requests": 1,
+  "flash_attention": true,
+  "kv_cache_type": "q8_0",
+  "allow_cpu_inference": false,
+  "allow_cloud_inference": false,
+  "settings_benchmarked": false,
+  "automatic_dataset": "ASQA",
+  "automatic_question_limit": 10,
+  "larger_experiments": "manual_only"
+}

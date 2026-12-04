@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "citerepair-rag"
+version = "0.1.0"
+description = "Claim-preserving selective citation repair research"
+requires-python = ">=3.12"
+dependencies = ["torch>=2.6", "transformers>=5,<6", "sentence-transformers>=5,<7", "huggingface-hub>=0.25,<2", "requests>=2.32", "numpy>=1.26", "rank-bm25>=0.2.2", "filelock>=3.16", "scikit-learn>=1.5", "matplotlib>=3.9", "streamlit>=1.40", "sentencepiece>=0.2", "protobuf>=5"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "python-docx>=1.1", "reportlab>=4", "pymupdf>=1.24"]
+
+[project.scripts]
+citerepair = "citerepair.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }

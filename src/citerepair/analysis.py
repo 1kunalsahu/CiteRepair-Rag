@@ -1,0 +1,153 @@
+"""Manual evaluation, calibration, controlled corruption and report exports."""
+import csv
+import json
+import random
+from pathlib import Path
+from .storage import ROOT, read_json, write_json, file_digest
+
+
+def calibrate(source, destination):
+    from sklearn.isotonic import IsotonicRegression
+    data = read_json(source)
+    if data.get('split') != 'calibration' or not data.get('annotation_protocol'):
+        raise ValueError('Explicit held-out calibration split and annotation protocol required')
+    rows = data['examples']
+    ids = [r['question_id'] for r in rows]
+    forbidden = set(data.get('evaluation_question_ids', []))
+    if forbidden.intersection(ids) or len(rows) < 20:
+        raise ValueError('Need at least 20 held-out labels and no evaluation overlap')
+    labels = [r['repair_correct'] for r in rows]
+    if set(labels) != {0, 1}:
+        raise ValueError('Calibration requires correct and incorrect repair labels')
+    model = IsotonicRegression(y_min=0, y_max=1, out_of_bounds='clip').fit([r['score'] for r in rows], labels)
+    write_json(destination, {'x': model.X_thresholds_.tolist(), 'y': model.y_thresholds_.tolist(), 'question_ids': sorted(set(ids)), 'source_sha256': file_digest(source), 'annotation_protocol': data['annotation_protocol']})
+
+
+def corrupt(source, destination, seed):
+    from .claims import CITATION, citation_ids
+    rng = random.Random(seed)
+    examples = read_json(source)
+    result = []
+    for row in examples:
+        # Ground truth must be supplied, not inferred from a citation's existence.
+        if row.get('verified_supported') is not True or not row.get('gold_citations'):
+            raise ValueError('Controlled benchmark requires verified supported claims and gold citations')
+        ids = [d['id'] for d in row['docs']]
+        wrong = [i for i in ids if i not in row['gold_citations']]
+        if not wrong:
+            raise ValueError('No non-gold citation available')
+        replacement = '[' + str(rng.choice(wrong)) + ']'
+        answer = CITATION.sub(replacement, row['answer'])
+        if not citation_ids(row['answer']):
+            raise ValueError('Original must contain citations')
+        result.append({**row, 'corrupted_answer': answer, 'corruption': 'citation_swap', 'seed': seed})
+        result.append({**row, 'corrupted_answer': CITATION.sub('', row['answer']), 'corruption': 'citation_deletion', 'seed': seed})
+        result.append({**row, 'corrupted_answer': row['answer'] + '[' + str(max(ids) + 100) + ']', 'corruption': 'invalid_reference', 'seed': seed})
+    write_json(destination, result)
+
+
+def process_run(command, run_id, cfg):
+    if any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_' for c in run_id):
+        raise ValueError('Invalid run ID')
+    directory = ROOT / 'results' / run_id
+    manifest = read_json(directory / 'manifest.json')
+    state = read_json(directory / 'checkpoint.json')
+    if state['status'] != 'complete':
+        raise ValueError('Only completed runs may be summarized')
+    results = [read_json(p) for p in sorted((directory / 'questions').glob('*.json'))]
+    if len(results) != len(state['completed']):
+        raise ValueError('Result count mismatch')
+    if command == 'evaluate':
+        from .gpu import exclusive
+        from .models import HuggingFace, Ollama
+        from .claims import Claim
+        from .evaluation import evaluate
+        with exclusive():
+            Ollama(cfg).unload_all()
+            hf = HuggingFace(cfg)
+            records = []
+            for result in results:
+                claims = [Claim(**c) for c in result['initial']['claims']]
+                pairs = [(d['text'], atom) for c in claims for atom in c.atoms for d in result['docs']]
+                probs = hf.classify(pairs, cfg['evaluator_model'])
+                for method, output in result['outputs'].items():
+                    records.append({'id': result['id'], 'method': method, 'metrics': evaluate(result['initial']['answer'], output['answer'], claims, output['decisions'], result['docs'], probs, cfg, removed=result['mode'] == 'citation+critic' and manifest['config']['critic_action'] == 'remove')})
+            write_json(directory / 'independent-evaluation.json', records)
+        return
+    import numpy as np
+    rows = []
+    for method in manifest['methods']:
+        metrics = [r['outputs'][method]['metrics'] for r in results]
+        record = {'method': method, 'questions': len(results), 'run_mode': manifest['run_mode']}
+        for key in metrics[0]:
+            values = [m[key] for m in metrics if isinstance(m[key], (float, int))]
+            if values:
+                record[key] = float(np.mean(values))
+                record[key + '_n'] = len(values)
+        rows.append(record)
+    write_json(directory / 'comparison.json', rows)
+    fields = sorted(set().union(*(r.keys() for r in rows)))
+    with (directory / 'comparison.csv').open('w', newline='', encoding='utf-8') as f:
+        writer = csv.DictWriter(f, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows(rows)
+    if command == 'report':
+        import matplotlib
+        matplotlib.use('Agg')
+        import matplotlib.pyplot as plt
+        fig, ax = plt.subplots(figsize=(8, 4))
+        ax.bar([r['method'] for r in rows], [r.get('citation_f1', 0) for r in rows])
+        ax.set(ylabel='Automatic citation F1 proxy', ylim=(0, 1), title=f"{manifest['run_mode']} only: {len(results)} questions")
+        fig.tight_layout()
+        fig.savefig(directory / 'citation-f1.png', dpi=180)
+        plt.close(fig)
+    else:
+        if manifest['run_mode'] != 'benchmark':
+            raise ValueError('Paper research-result insertion requires a completed manually initiated benchmark; smoke is not research evidence')
+        lines = ['% Generated from ' + run_id + '; automatic proxy metrics', '\\begin{tabular}{lrr}', 'Method & Questions & Citation F1 \\\\ \\hline']
+        for row in rows:
+            score = f"{row['citation_f1']:.3f}" if 'citation_f1' in row else 'N/A'
+            lines.append(f"{row['method']} & {row['questions']} & {score} \\\\")
+        lines.append('\\end{tabular}')
+        path = ROOT / 'paper' / 'results.tex'
+        path.write_text('\n'.join(lines), encoding='utf-8')
+
+
+def ragtruth(cfg, count):
+    if count < 1:
+        raise ValueError('Positive count required')
+    from .gpu import exclusive
+    from .models import HuggingFace, Ollama
+    from .claims import segment
+    sources = {}
+    with (ROOT / 'data/ragtruth/source_info.jsonl').open(encoding='utf-8') as f:
+        for line in f:
+            row = json.loads(line)
+            sources[str(row['source_id'])] = row
+    examples = []
+    with (ROOT / 'data/ragtruth/response.jsonl').open(encoding='utf-8') as f:
+        for line in f:
+            row = json.loads(line)
+            if row['split'] == 'test':
+                examples.append(row)
+            if len(examples) == count:
+                break
+    output = []
+    with exclusive():
+        Ollama(cfg).unload_all()
+        hf = HuggingFace(cfg)
+        for row in examples:
+            source = sources[str(row['source_id'])]['source_info']
+            text = source if isinstance(source, str) else json.dumps(source, ensure_ascii=False)
+            # Overlapping bounded windows avoid silently dropping the end of sources.
+            windows = [text[i:i + 1200] for i in range(0, len(text), 900)]
+            claims = segment(row['response'])
+            probs = hf.classify([(w, c.text) for c in claims for w in windows], cfg['evaluator_model'])
+            predictions = []
+            for i, claim in enumerate(claims):
+                group = probs[i * len(windows):(i + 1) * len(windows)]
+                unsupported = max(p['entailment'] for p in group) < cfg['entailment_threshold']
+                gold = any(label['start'] < claim.end and label['end'] > claim.start for label in row['labels'])
+                predictions.append({'start': claim.start, 'end': claim.end, 'predicted_hallucination': unsupported, 'gold_span_overlap': gold})
+            output.append({'id': row['id'], 'claims': predictions, 'scope': 'sentence-level span-overlap evaluation; not official word-level RAGTruth score'})
+    write_json(ROOT / 'results/ragtruth/predictions.json', output)

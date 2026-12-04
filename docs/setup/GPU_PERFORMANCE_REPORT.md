@@ -1,0 +1,15 @@
+# RTX 4050 CUDA performance report
+
+Updated 2026-12-05. Device: NVIDIA GeForce RTX 4050 Laptop GPU, UUID `GPU-08428519-db5c-4b58-28d1-a48c5e10ebc8`, 6,141 MiB reported VRAM, manufacturer maximum power rating 140 W. System RAM: 16 GB. NVIDIA is selected via `CUDA_VISIBLE_DEVICES`; no AMD inference, Vulkan, ROCm or DirectML execution is configured. The dedicated Ollama server log confirms CUDA discovery and the disabled alternative backends.
+
+## Measured one-question smoke, not an optimization sweep
+
+Configuration: Qwen3-4B Q4 through Ollama; 2,048 context, 128 prompt batch tokens, one request at a time. Run: `results/smoke-20261205` using one reserved ASQA question. The model occupied 2,675,410,206 of 2,675,410,206 bytes reported for full GPU placement by Ollama; `ollama ps`/API use the same placement basis. End-to-end question time was 67.66 s, including retrieval and sequential model stages. Answer generation decoded 634 tokens in 18.74 s (33.83 tokens/s); atomic extraction decoded 87 tokens in 2.38 s (36.61 tokens/s). These are single-run measurements, not sustained throughput estimates.
+
+The 61 one-second `nvidia-smi` telemetry samples recorded maximum GPU utilization 98%, maximum allocated VRAM 2,671 MiB, maximum temperature 52 C and maximum observed power draw 34.43 W. Telemetry sampling can miss peaks. The model was unloaded after the run; post-run memory was 0 MiB. GPU power limits and clocks were not modified.
+
+No batch/context sweep or optimization claim is made. Such tuning requires manual initiation under the project execution policy. The independent NLI proxy found no supported smoke claims; this does not measure methodology quality.
+
+## Revalidation after metric changes
+
+The same reserved ASQA ID was rerun in `results/smoke-metric-audit`; no new question was added to the ledger. End-to-end elapsed time was 30.20 s with warmed caches. Qwen generation decoded 634 tokens in 19.74 s (32.12 tokens/s); claim extraction decoded 87 in 2.60 s (33.52 tokens/s). Ollama again reported full placement at 2,675,410,206/2,675,410,206 bytes. The 28 telemetry samples reached 98% utilization, 2,750 MiB VRAM, 52 C and 34.73 W. Warm-cache and cold-start times are not interchangeable. Checkpoint resume skipped the completed question.

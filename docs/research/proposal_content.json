@@ -1,0 +1,115 @@
+{
+  "title": "CiteRepair-RAG Research Proposal",
+  "subtitle": "Selective Contrastive Citation Repair for claim-preserving retrieval-augmented generation",
+  "status": "Research proposal and implementation protocol. Experimental results pending. Novelty provisional.",
+  "sections": [
+    {
+      "title": "1. Research objective and scope",
+      "paragraphs": [
+        "CiteRepair-RAG investigates whether a local post-generation repair system can distinguish a supported statement linked to the wrong passage from a statement unsupported by the available evidence. Its central constraint is to repair source attribution without rewriting correct claim text. The proposed Selective Contrastive Citation Repair (SCCR) mechanism combines semantic matching, natural language inference (NLI), hard-negative checks, multi-evidence selection and an abstention gate.",
+        "The study has three objectives: improve attribution for recoverable citation errors; avoid attaching plausible-looking sources to unsupported claims; and preserve useful supported content. These objectives can conflict. A system that deletes difficult claims may improve citation precision while degrading coverage and usefulness. A system that replaces every citation may raise recall while damaging already-correct attribution. The evaluation therefore measures preservation, false repair and citation laundering alongside citation precision and recall.",
+        "Two operating modes isolate these tradeoffs. Citation-only mode changes numeric citation tokens and retains every other character. Citation-plus-critic mode additionally flags unsupported sentences in sidecar annotations or, when explicitly configured, removes them. Flags do not constitute verified hallucination labels. Unsupported means not established by the selected evidence and evaluator, not necessarily false in the world.",
+        "The primary generator is local Qwen3-4B in 4-bit quantization through Ollama. Mistral-7B is reserved for manually initiated secondary experiments. No paid API or model fine-tuning is required. The hardware budget is an RTX 4050 Laptop GPU with 6 GB VRAM and 16 GB system RAM. This is a reproducible constrained-compute study, not a claim to match larger proprietary systems."
+      ]
+    },
+    {
+      "title": "2. Literature review and research gap",
+      "paragraphs": [
+        "ALCE establishes a framework for evaluating generated answers with citations across correctness and attribution dimensions. It provides ASQA, QAMPARI and ELI5 evaluation resources. Its reported scores depend on particular retrieval, prompting and entailment-evaluation protocols. CiteRepair-RAG uses the supplied ASQA and ELI5 candidate pools, but its lightweight independent NLI evaluator is not the official ALCE AutoAIS implementation; direct leaderboard comparison would therefore be invalid.[[ALCE]]",
+        "RARR researches evidence and revises existing generations while attempting to retain original content. It is relevant to the critic setting, where unsupported text can be edited. Citation-only SCCR instead treats the original non-citation text as immutable. This distinction is an experimental constraint, not proof of novelty.[[RARR]]",
+        "FActScore motivates decomposition into atomic factual units rather than a single whole-answer judgment. The implementation uses an LLM to derive atomic propositions for each immutable sentence span. Errors in decomposition remain a source of bias and require human review; exact preservation of the original text does not imply the extracted propositions are complete or faithful.[[FACT]]",
+        "RAGTruth provides response-level and word-span hallucination annotations. It is useful for examining unsupported-content detection separately from citation reassignment. The current adapter predicts sentence-level unsupported spans and evaluates overlap; these outputs must not be labeled official word-level RAGTruth results.[[RAGTRUTH]]",
+        "CiteFix is especially close prior art: it explicitly studies incorrectly cited factual information separately from pure hallucination and evaluates lightweight citation correction methods. Consequently, neither post-processing citation correction nor the motivation of separating citation errors from hallucinations is claimed as new. The proposed gap is narrower: test an abstaining combination of contrastive evidence checks and minimal evidence covers under strict claim preservation, with explicit laundering and false-repair measurements.[[CITEFIX]]",
+        "This review is a targeted starting set, not an exhaustive systematic review through every 2026 publication. Before submission, expand the search, record inclusion criteria, examine the closest attribution and selective-prediction systems, and revise novelty claims if equivalent mechanisms are found."
+      ]
+    },
+    {
+      "title": "3. Research questions and falsifiable hypotheses",
+      "paragraphs": [
+        "RQ1 asks whether entailment-based selection improves citation repair over semantic similarity alone when a supported claim is assigned an incorrect passage. H1 predicts higher repair success for NCR than SCR on verified citation-swap examples. A null or negative result is informative: it may indicate domain mismatch, NLI failure or insufficient evidence recall.",
+        "RQ2 asks whether hard-negative verification reduces citation laundering. H2 predicts lower laundering for CECR than NCR at comparable repair coverage. Comparing only raw precision would be inadequate because a method can improve precision by declining most repairs. Report risk-coverage curves and the number of attempted repairs in manually initiated analyses.",
+        "RQ3 asks whether multiple evidence passages improve support for compound claims. H3 predicts that MEGCR improves citation recall over a single-source NLI baseline when different atomic propositions require different sources. The implemented graph establishes a cover of independently supported atoms; it does not claim compositional logical proof across documents.",
+        "RQ4 asks whether selective integration retains correct citations and correct claim text while repairing recoverable errors. H4 predicts that calibrated SCCR lowers false repair relative to ungated selection at a preregistered minimum coverage. The calibration set must be disjoint from evaluation question IDs. Default uncalibrated runs cannot establish the calibrated hypothesis.",
+        "RQ5 examines the effect of optional critique. Flagging should preserve text exactly while exposing unsupported decisions. Removal may improve precision but reduce supported-content retention when sentences mix valid and unsupported propositions. Report both modes separately, with human adjudication on a stratified sample. No hypothesis is treated as confirmed by a smoke test."
+      ]
+    },
+    {
+      "title": "4. Architecture and data flow",
+      "paragraphs": [
+        "ALCE ASQA questions and their top-100 retrieved candidates enter a local hybrid retriever. BM25 ranks lexical matches; normalized sentence embeddings rank semantic matches; reciprocal rank fusion combines them; a cross-encoder reranks the best candidates. The selected passages receive stable display IDs for that answer and retain original source IDs for provenance. The implementation clips passage text before scoring and generation; that scope is recorded rather than hidden.",
+        "Qwen3-4B generates a short cited answer. A deterministic parser identifies sentence spans and numeric citation groups. A structured LLM call maps each sentence ID to atomic propositions without replacing its stored source text. Semantic and NLI models then build claim-atom-to-evidence edges. Existing citations are audited against those edges before any SCCR replacement is considered.",
+        "Five independent selectors operate over common initial answers and shared feature matrices. This makes decision comparisons paired. Shared preprocessing and model inference costs are recorded separately from selector latency. A held-out evaluator uses different NLI weights after repair and never supplies scores to the repair decisions.",
+        "Models are loaded sequentially: embedding, reranking, LLM generation/extraction, claim embedding, repair NLI, independent NLI. The LLM is unloaded before later Hugging Face models are allocated. File locks prevent simultaneous project experiment ownership of the GPU. Cache keys include input text, model revisions and generation provenance; run manifests include data, source and configuration hashes. Atomic result writes precede checkpoint completion updates."
+      ],
+      "figure": "architecture.png"
+    },
+    {
+      "title": "5. Mathematical formulation and independent methods",
+      "paragraphs": [
+        "Let a sentence c contain atomic propositions A(c), with candidate passages D and existing citation set C0(c). Let s(a,d) be normalized embedding cosine similarity. The NLI model produces entailment e(a,d), contradiction x(a,d) and neutral n(a,d), summing to one. All thresholds are development choices until calibrated or validated on a held-out set.",
+        "SCR selects the highest-similarity passage if its score passes the semantic threshold. It is intentionally a weak factual verifier: topical similarity is not entailment. NCR independently selects a qualifying high-entailment, low-contradiction passage for each atom and takes their union. The single-source NLI baseline limits that union to one citation.",
+        "CECR selects the most semantically similar non-entailing alternative as a hard negative and requires a positive entailment margin as well as a contradiction veto. This is a contrastive inference-time check, not contrastive fine-tuning. It depends on the quality of the NLI-derived negative designation; an incorrectly classified negative can distort the margin.",
+        "MEGCR represents atoms and passages as a bipartite graph. A valid edge requires entailment above threshold and contradiction below threshold. It enumerates candidate subsets up to the citation budget, selecting a smallest subset that covers every atom. Among equal-size covers it maximizes summed best entailment. With five retrieved passages and a maximum of three citations, exhaustive bounded enumeration is practical on CPU. If no sufficient cover exists, the selector abstains.",
+        "SCCR first retains already-valid citations. Otherwise it filters by semantic score, NLI support and contrastive margin, obtains a minimum evidence cover, and evaluates a confidence score based on the weakest supported atom. A held-out isotonic mapping can calibrate this score. Only candidates above the selective threshold are applied. Failed checks preserve original citations and record abstention; unsupported claims remain visible to the critic. No new factual text is generated during citation repair."
+      ],
+      "equations": true
+    },
+    {
+      "title": "6. Evaluation metrics and operational definitions",
+      "paragraphs": [
+        "Citation precision is the fraction of retained cited edges supporting at least one atom in their sentence under the independent evaluator. Citation recall is the fraction of retained sentences whose atoms are all supported by their cited set. Citation F1 is their harmonic mean. These are explicitly named automatic proxies; their edge and sentence definitions differ from official ALCE necessity checks and must be disclosed.",
+        "Repair success divides changed, newly supported cited sentences by supported sentences whose original citations were invalid. False repair divides originally valid sentences made invalid by citation changes by originally valid sentences. Laundering divides changed sentences that receive citations despite lacking support anywhere in the candidate pool by changed sentences. These denominators distinguish attempted repair, recoverable repair and harmful repair.",
+        "Unsupported-claim rate counts retained sentences without sufficient evidence; contradiction rate counts retained sentences with a strongly contradictory cited atom. Supported-claim retention measures independently supported original sentences retained by the critic. Exact text preservation compares strings after removing numeric citation tokens, without normalizing whitespace or punctuation. Answer correctness uses ASQA short-answer alias exact-match recall when qa_pairs are available. It is not a general semantic correctness measure and is undefined when those references are absent.",
+        "Repair coverage is the fraction of original sentences whose citation sets change. Latency is recorded both end-to-end per question and for selector computation; Ollama also reports load, prefill and decoding timings. All undefined denominators are null, with counts retained. Report macro means with their non-null sample sizes and inspect per-question records rather than treating missing values as zero or one.",
+        "Independent NLI weights reduce direct circularity but do not eliminate shared training or domain bias. Human adjudication should label a stratified sample of unchanged, repaired, abstained and critic-removed claims. Reviewers should be blinded to method names, inspect all candidate evidence, distinguish unsupported from contradicted, and resolve disagreement using a written annotation protocol."
+      ]
+    },
+    {
+      "title": "7. Experimental protocol and execution boundaries",
+      "paragraphs": [
+        "Primary experiments use the validated ALCE ASQA evaluation distribution. Secondary manually initiated experiments use ALCE ELI5 and RAGTruth. Controlled citation corruption starts only from human-verified supported claims with known gold citations, creating swaps, deletions and invalid-reference variants while preserving claim text. Naturally generated citation errors and controlled corruptions must be reported separately.",
+        "Compare SCR, NCR, CECR, MEGCR and SCCR against unchanged citations, ungated semantic top-one and single-source NLI. These internal baselines do not claim exact reproduction of published systems. Use paired initial answers, fixed model digests, common evidence and recorded question IDs. The default deterministic prefix selection is operationally simple; preregister an unbiased sampling strategy before publication and disclose any ordering effects.",
+        "Manual ablations remove dense retrieval, reranking, semantic gating, contrastive checking, graph selection or selective abstention. Manual secondary-model experiments replace Qwen3-4B with Mistral-7B while retaining a documented protocol. A separate synthetic GPU sweep compares context and batch sizes; it must not be confused with research-quality evaluation or run automatically.",
+        "Only environment validation, model validation, synthetic unit/integration tests and a smoke test using at most ten distinct ASQA questions are authorized for automatic execution. A persistent ledger prevents resetting that budget by changing run names. No pilot, full benchmark, ELI5/RAGTruth experiment, ablation, cross-model run, large corruption study, tuning or full-result statistical analysis starts automatically. Setup and dashboard startup run no experiments.",
+        "For completed manual benchmarks, report descriptive results first. Before significance testing, preregister paired question-level bootstrap confidence intervals, a suitable paired comparison, and correction across the planned method contrasts. Calibration, model selection and threshold adjustment must not use test outcomes. A smoke test establishes execution behavior only and cannot establish statistical superiority or optimal sustained throughput."
+      ]
+    },
+    {
+      "title": "8. Published metric context",
+      "paragraphs": [
+        "The table below transcribes selected ASQA GTR+VANILLA results from ALCE Table 7, printed page 6472 (PDF page 8). Values are percentages from that publication, not CiteRepair-RAG measurements. Model, prompt, context, retrieval and evaluator differences prohibit direct ranking against this project's local proxy metrics. The table supplies historical context and a reproducibility target, not a baseline result generated here.[[ALCETABLE]]",
+        "CiteFix reports up to 15.46% relative improvement in its overall accuracy measure in its own product setting. Its metric and proprietary/anonymized model conditions are different from ALCE citation precision/recall; that number is not entered into the ALCE table or presented as an expected SCCR gain.[[CITEFIXTABLE]]",
+        "CiteRepair-RAG results remain pending manual benchmark execution. The IEEE paper draft deliberately contains no invented experimental table. Its result-update command accepts only a completed manually initiated benchmark and preserves the distinction between automatic proxy scores and published evaluation protocols."
+      ],
+      "table": true
+    },
+    {
+      "title": "9. Reproducibility, limitations and provisional contribution",
+      "paragraphs": [
+        "The implementation records source hashes, model digests and Hugging Face revisions, dataset checksums, question IDs, configuration, original/final answers, atomic propositions, evidence scores, decisions, metric denominators and GPU telemetry. Question-level checkpoints support verified resume; caches are keyed to model/input identity. Public datasets and model licenses remain those of their respective providers. Do not redistribute downloaded weights or dataset copies without reviewing those licenses.",
+        "The 6 GB GPU budget motivates sequential loading and compact models, not undisclosed CPU offloading. The configured UUID selects the NVIDIA device before CUDA initialization. Logs and ollama ps verify CUDA and full placement. The system does not alter the integrated GPU driver, BIOS, clocks, thermal limits or manufacturer power settings. A maximum 140 W rating is not a target the software forces.",
+        "Key limitations are bounded candidate recall, passage clipping, imperfect atomic extraction, domain-sensitive NLI thresholds, correlated evaluator errors and sentence-level critic removal. Exact character preservation is a software invariant, not factual correctness. Hard negatives derived from the same NLI model can inherit its errors. A graph cover supports separate atomic facts, but does not establish more complex compositional reasoning. A calibrated selector cannot be claimed until human-labeled held-out data is supplied and evaluated.",
+        "The provisional contribution is a reproducible, claim-preserving selective-repair implementation with explicit unsupported-versus-misattributed decisions and a planned contrastive/graph evaluation under constrained hardware. This contribution remains a hypothesis. CiteFix and RARR substantially overlap the broader motivation; a publication must show a meaningful mechanism or evaluation advance beyond them, supported by controlled experiments and a more exhaustive literature review.",
+        "Completion criteria are software tests and capped smoke validation first, then user-initiated pilot, calibration, paired benchmark, ablations and secondary evaluation. Only after those stages should the paper state numerical findings, uncertainty estimates or comparative claims. Failure to improve over simpler baselines should be reported transparently and may support a useful negative result."
+      ]
+    }
+  ],
+  "published_table": [
+    ["Model / passages", "Correctness EM", "Citation recall", "Citation precision"],
+    ["LLaMA-13B / 3", "26.9", "10.6", "15.4"],
+    ["Vicuna-13B / 3", "31.9", "51.1", "50.1"],
+    ["LLaMA-2-Chat-13B / 5", "35.2", "38.4", "39.4"],
+    ["LLaMA-2-Chat-70B / 5", "41.5", "62.9", "61.3"],
+    ["ChatGPT / 5 (4K)", "40.4", "73.6", "72.5"],
+    ["GPT-4 / 5 (8K)", "41.3", "68.5", "75.6"]
+  ],
+  "sources": {
+    "ALCE": ["Tianyu Gao, Howard Yen, Jiatong Yu, and Danqi Chen. Enabling Large Language Models to Generate Text with Citations. EMNLP 2023, 6465-6488.", "https://aclanthology.org/2023.emnlp-main.398/"],
+    "RARR": ["Luyu Gao et al. RARR: Researching and Revising What Language Models Say, Using Language Models. ACL 2023, 16477-16508.", "https://aclanthology.org/2023.acl-long.910/"],
+    "FACT": ["Sewon Min et al. FActScore: Fine-grained Atomic Evaluation of Factual Precision in Long Form Text Generation. EMNLP 2023.", "https://arxiv.org/abs/2305.14251"],
+    "RAGTRUTH": ["Cheng Niu et al. RAGTruth: A Hallucination Corpus for Developing Trustworthy Retrieval-Augmented Language Models. ACL 2024, 10862-10878.", "https://aclanthology.org/2024.acl-long.585/"],
+    "CITEFIX": ["Harsh Maheshwari, Srikanth Tenneti, and Alwarappan Nakkiran. CiteFix: Enhancing RAG Accuracy Through Post-Processing Citation Correction. ACL Industry 2025, 310-317.", "https://aclanthology.org/2025.acl-industry.23/"],
+    "ALCETABLE": ["Gao et al., Enabling Large Language Models to Generate Text with Citations, Table 7, 6472 (PDF page 8).", "https://aclanthology.org/2023.emnlp-main.398.pdf"],
+    "CITEFIXTABLE": ["Maheshwari et al., CiteFix, abstract and introduction, 310-311. Reported relative gain is not an ALCE citation F1 score.", "https://aclanthology.org/2025.acl-industry.23.pdf"]
+  }
+}
