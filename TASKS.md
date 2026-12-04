@@ -22,6 +22,7 @@
 - [x] Add a guarded, explicitly clicked one-question dashboard demo using the actual CUDA pipeline; never launch it on startup or record it as a research benchmark.
 - [x] Require a real hard negative or validated claim perturbation for contrastive acceptance; rerun the same reserved ASQA smoke ID and verify resume.
 - [x] Add conditional gold-based retrieval rank metrics, descriptive latency percentiles, and measured-data decision/claim/calibration/confusion plots; verify with synthetic tests.
+- [x] Pin RAGTruth source and add manual case-level scoring compatible with its official baseline formula, keeping word-overlap proxy separate.
 - [x] Verify secondary Ollama model download without running cross-model inference.
 - [x] Produce and visually inspect six-page proposal PDF.
 - [ ] Render/inspect DOCX pages; Word COM export stalled and bundled renderer lacks local dependencies/LibreOffice.

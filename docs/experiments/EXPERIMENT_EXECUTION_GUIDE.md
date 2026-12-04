@@ -157,6 +157,14 @@ Input object: `split: "calibration"`, `annotation_protocol`, `evaluation_questio
 
 Mistral-7B uses the configured Q4 tag; 6 GB fit is checked before text inference. If full GPU placement fails even after lower context/batch, execution stops. No CPU fallback is performed. RAGTruth writes results/ragtruth/predictions.json with sentence-span overlap labels; it does not claim official word-level benchmark scores.
 
+After an explicitly manual RAGTruth prediction run, score its stored outputs against the pinned test labels without launching another model:
+
+```powershell
+& .\.venv\Scripts\python.exe -m citerepair.cli ragtruth-score --predictions .\results\ragtruth\predictions.json --output .\results\ragtruth\case-scores.json --manual
+```
+
+The case-level precision/recall/F1 formula follows [RAGTruth's official baseline scoring code](https://github.com/ParticleMedia/RAGTruth/blob/main/baseline/predict_and_evaluate.py); the output records the evaluated subset size and whether it covers the full test split. Character- and word-overlap scores are separate project proxies because the current detector predicts sentence spans, and their aggregation need not match every published span metric. This command performs no inference.
+
 ## 7. Independent evaluation
 
 ```powershell

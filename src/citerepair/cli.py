@@ -56,6 +56,10 @@ def main():
     rag = sub.add_parser('ragtruth')
     rag.add_argument('--count', type=int, default=50)
     rag.add_argument('--manual', action='store_true', required=True)
+    rag_score = sub.add_parser('ragtruth-score')
+    rag_score.add_argument('--predictions', type=Path, required=True)
+    rag_score.add_argument('--output', type=Path, required=True)
+    rag_score.add_argument('--manual', action='store_true', required=True)
     annotation = sub.add_parser('annotate-export')
     annotation.add_argument('--run-id', required=True)
     annotation.add_argument('--reviewers', type=int, default=2)
@@ -127,6 +131,9 @@ def main():
             analysis.corrupt(args.input, args.output, cfg['seed'])
         elif args.command == 'ragtruth':
             analysis.ragtruth(cfg, args.count)
+        elif args.command == 'ragtruth-score':
+            from . import ragtruth_eval
+            print(ragtruth_eval.run(args.predictions, args.output))
         else:
             analysis.process_run(args.command, args.run_id, cfg)
 

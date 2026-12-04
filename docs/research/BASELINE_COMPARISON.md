@@ -16,3 +16,5 @@
 | P1, P2, P3 | SCCR_LITE, SCCR_FULL, SCCR_FULL with critic | Proposed configurations |
 
 Post-generation selectors within a run share the initial draft and displayed evidence. Retrieval variants require separate runs because the generation context changes. No inspired baseline is represented as a reproduction of the published system. Commands are in the [execution guide](../experiments/EXPERIMENT_EXECUTION_GUIDE.md).
+
+The pinned [ALCE post-hoc script](https://github.com/princeton-nlp/ALCE/blob/main/post_hoc_cite.py) primarily adds citations to uncited sentences (or overwrites with a flag), while this project's B9-inspired selector evaluates every extracted claim and does not reproduce that output formatting. Exact ALCE post-hoc execution, when needed for a published comparison, should use the inspected source in a compatible environment and label retrieval/model settings explicitly. CiteFix and CriticRAG-inspired variants likewise need source-protocol verification before any reproduction claim.

@@ -11,3 +11,5 @@ uv sync --extra official-eval
 ```
 
 The original `eval.py --no_rouge` STR-EM/length path was verified on a synthetic fixture with no large model inference. Official AutoAIS (`--citations`) was not executed because full placement of its T5 XXL verifier on the required 6 GB CUDA GPU is unverified. The project's independent NLI proxy metrics are not official ALCE citation metrics.
+
+The optional `RAGTruth/` source checkout is pinned to `c103204b9ce28d6bbad859304bf30de72b8ed8fe`, matching the downloaded dataset revision. Its [official baseline scoring code](https://github.com/ParticleMedia/RAGTruth/blob/main/baseline/predict_and_evaluate.py) computes case-level precision, recall and F1 from the presence of annotated spans and predicted hallucinations. The project reproduces that score formula for manually stored predictions without invoking the source script's asynchronous hosted-model inference. Project character- and word-overlap scores remain separately labeled proxies.
