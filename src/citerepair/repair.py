@@ -1,10 +1,21 @@
 """Five independently callable citation selectors over a shared evidence graph."""
 from itertools import combinations
+import re
 import numpy as np
 from .storage import read_json
 
 METHODS = ['SCR', 'NCR', 'CECR', 'MEGCR', 'SCCR']
 BASELINES = ['UNCHANGED', 'SEMANTIC_TOP1', 'NLI_TOP1']
+
+
+def factual_mismatch(claim, evidence):
+    """Conservative explicit number/negation mismatch cues; not a truth label."""
+    claim_numbers = set(re.findall(r'\b\d+(?:[.,]\d+)*\b', claim))
+    evidence_numbers = set(re.findall(r'\b\d+(?:[.,]\d+)*\b', evidence))
+    number_mismatch = len(claim_numbers - evidence_numbers) / len(claim_numbers) if claim_numbers else 0.0
+    negation = re.compile(r'\b(?:not|never|no|without|neither|cannot)\b', re.I)
+    negation_mismatch = float(bool(negation.search(claim)) != bool(negation.search(evidence)))
+    return min(1.0, (number_mismatch + negation_mismatch) / (bool(claim_numbers) + 1))
 
 
 def build_features(claims, docs, hf, cfg):
@@ -20,7 +31,9 @@ def build_features(claims, docs, hf, cfg):
         edges = []
         for a, atom in enumerate(claim.atoms):
             for j, doc in enumerate(docs):
-                edges.append({'atom': a, 'doc': doc['id'], 'similarity': float(similarity[offset + a, j]), **probs[(offset + a) * len(docs) + j]})
+                edges.append({'atom': a, 'doc': doc['id'], 'similarity': float(similarity[offset + a, j]),
+                              'factual_mismatch': factual_mismatch(atom, doc['text']),
+                              **probs[(offset + a) * len(docs) + j]})
         features.append(edges)
         offset += len(claim.atoms)
     return features
@@ -40,15 +53,41 @@ def minimal_set(edges, atoms, cfg):
 
 
 def contrastive_edges(edges, cfg):
+    def score(edge):
+        return (cfg.get('contrastive_alpha', .60) * edge['entailment']
+                + cfg.get('contrastive_beta', .20) * edge['similarity']
+                - cfg.get('contrastive_gamma', .15) * edge['contradiction']
+                - cfg.get('contrastive_delta', .30) * edge.get('factual_mismatch', 0))
     accepted = []
     for edge in edges:
         negatives = [e for e in edges if e['atom'] == edge['atom'] and e['doc'] != edge['doc'] and e['entailment'] < cfg['entailment_threshold']]
         # Similarity selects the hardest non-entailing evidence, not a random negative.
         hard = max(negatives, key=lambda e: e['similarity'], default=None)
-        margin = edge['entailment'] - (hard['entailment'] if hard else 0)
+        margin = score(edge) - (score(hard) if hard else 0)
         if edge['entailment'] >= cfg['entailment_threshold'] and edge['contradiction'] <= cfg['contradiction_threshold'] and margin >= cfg['contrastive_margin']:
-            accepted.append({**edge, 'contrastive_margin': margin, 'hard_negative_doc': hard['doc'] if hard else None})
+            accepted.append({**edge, 'contrastive_score': score(edge), 'contrastive_margin': margin, 'hard_negative_doc': hard['doc'] if hard else None})
     return accepted
+
+
+def verify_joint_selection(decision, claim, docs, hf, cfg):
+    """Check that a multi-source set jointly supports the full source claim."""
+    if len(decision['citations']) <= 1:
+        return {**decision, 'joint_evidence_verified': None}
+    by_id = {doc['id']: doc['text'] for doc in docs}
+    if any(i not in by_id for i in decision['citations']):
+        raise ValueError('Joint verification received an unknown citation ID')
+    premise = '\n\n'.join(by_id[i] for i in decision['citations'])
+    probability = hf.classify([(premise, claim.text)], cfg['nli_model'])[0]
+    verified = probability['entailment'] >= cfg['entailment_threshold'] and probability['contradiction'] <= cfg['contradiction_threshold']
+    if verified:
+        return {**decision, 'joint_evidence_verified': True, 'joint_probabilities': probability}
+    # Defer a proposed multi-source repair rather than laundering incomplete evidence.
+    if decision['changed']:
+        original = [i for i in claim.citations if i in by_id]
+        return {**decision, 'citations': original, 'changed': original != claim.citations,
+                'reason': 'defer_joint_evidence_unverified', 'joint_evidence_verified': False,
+                'joint_probabilities': probability}
+    return {**decision, 'joint_evidence_verified': False, 'joint_probabilities': probability}
 
 
 def select(method, claim, edges, cfg):

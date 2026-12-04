@@ -1,7 +1,7 @@
 import copy
 import pytest
 from citerepair.claims import segment, citation_ids, strip_citations, render, Claim, safe_atoms
-from citerepair.repair import select, minimal_set, METHODS, contrastive_edges
+from citerepair.repair import select, minimal_set, METHODS, contrastive_edges, factual_mismatch, verify_joint_selection
 from citerepair.evaluation import evaluate, ratio
 from citerepair.experiments import enforce, reserve_smoke
 from citerepair.retrieval import rrf
@@ -136,3 +136,26 @@ def test_sccr_rejects_invalid_reference_without_rewriting_claim(cfg, edges):
     decision = select('SCCR', claim, edges, cfg)
     assert decision['citations'] == [1]
     assert strip_citations(render(claim.source, [claim], [decision])) == strip_citations(claim.source)
+
+
+def test_factual_mismatch_penalizes_numbers_and_negation(cfg, edges):
+    assert factual_mismatch('The event occurred in 1958.', 'The event occurred in 1958.') == 0
+    assert factual_mismatch('The event occurred in 1958.', 'The event occurred in 1962.') > 0
+    assert factual_mismatch('The event did not occur.', 'The event occurred.') > 0
+    positive, negative = [dict(e) for e in edges]
+    positive['factual_mismatch'] = 1
+    negative['factual_mismatch'] = 0
+    assert contrastive_edges([positive, negative], cfg)[0]['contrastive_score'] < contrastive_edges(edges, cfg)[0]['contrastive_score']
+
+
+def test_joint_evidence_rejects_unverified_multi_source_repair(cfg):
+    class FakeHF:
+        def classify(self, pairs, model):
+            assert model == cfg['nli_model'] and len(pairs) == 1
+            return [{'entailment': .2, 'contradiction': .1, 'neutral': .7}]
+    claim = segment('A and B are true [3].')[0]
+    decision = {'citations': [1, 2], 'changed': True, 'unsupported': False, 'reason': 'minimum_evidence_cover'}
+    result = verify_joint_selection(decision, claim, [{'id': 1, 'text': 'A is true.'}, {'id': 2, 'text': 'B is true.'}, {'id': 3, 'text': 'Unknown.'}], FakeHF(), cfg)
+    assert result['citations'] == [3]
+    assert result['reason'] == 'defer_joint_evidence_unverified'
+    assert result['joint_evidence_verified'] is False

@@ -7,6 +7,7 @@
 - [ ] Audit and complete methods, baselines, ablations and extended metrics against full master prompt.
 - [x] Correct automatic metric denominators and add invalid-reference filtering to SCCR with synthetic tests.
 - [x] Add numeric-detail guard to atomic extraction; rerun the same reserved smoke question and verify resume.
+- [x] Add conservative CECR mismatch cues, configurable score weights, combined-premise NLI check for multi-source repairs and explicit NLI length guard.
 - [x] Verify secondary Ollama model download without running cross-model inference.
 - [x] Produce and visually inspect six-page proposal PDF.
 - [ ] Render/inspect DOCX pages; Word COM export stalled previously.

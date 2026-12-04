@@ -4,7 +4,7 @@ import time
 from .claims import segment, render, safe_atoms
 from .models import Ollama, HuggingFace
 from .retrieval import retrieve
-from .repair import build_features, select
+from .repair import build_features, select, verify_joint_selection
 from .evaluation import evaluate
 from .storage import Cache, digest, ROOT, read_json
 
@@ -62,6 +62,9 @@ def run_question(row, cfg, methods, mode, provenance):
     for method in methods:
         method_start = time.perf_counter()
         decisions = [select(method, claim, edge, cfg) for claim, edge in zip(claims, features, strict=True)]
+        if method in ('MEGCR', 'SCCR'):
+            decisions = [verify_joint_selection(decision, claim, docs, hf, cfg)
+                         for decision, claim in zip(decisions, claims, strict=True)]
         critic = mode == 'citation+critic'
         final = render(initial['answer'], claims, decisions, critic, cfg['critic_action'])
         metrics = evaluate(initial['answer'], final, claims, decisions, docs, independent, cfg, row.get('qa_pairs'), critic and cfg['critic_action'] == 'remove')

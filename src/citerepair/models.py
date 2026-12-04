@@ -51,6 +51,9 @@ class HuggingFace:
                 while start < len(pairs):
                     part = pairs[start:start + batch]
                     try:
+                        lengths = tokenizer([p[0] for p in part], [p[1] for p in part], truncation=False)['input_ids']
+                        if any(len(ids) > 512 for ids in lengths):
+                            raise RuntimeError('NLI premise/hypothesis exceeds 512 tokens; explicit evidence span selection is required')
                         encoded = tokenizer([p[0] for p in part], [p[1] for p in part], padding=True, truncation='only_first', max_length=512, return_tensors='pt').to('cuda:0')
                         with torch.inference_mode():
                             probs = model(**encoded).logits.float().softmax(-1).cpu().tolist()
