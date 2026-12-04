@@ -17,15 +17,18 @@
   "document_chars": 1100,
   "entailment_threshold": 0.75,
   "contradiction_threshold": 0.20,
+  "contradiction_detection_threshold": 0.75,
   "semantic_threshold": 0.40,
   "contrastive_margin": 0.15,
   "contrastive_alpha": 0.60,
   "contrastive_beta": 0.20,
   "contrastive_gamma": 0.15,
   "contrastive_delta": 0.30,
+  "graph_risk_lambda": 0.50,
   "selective_threshold": 0.80,
   "max_citations": 3,
   "calibration": null,
   "ablation": "none",
+  "retrieval_mode": "hybrid",
   "critic_action": "flag"
 }

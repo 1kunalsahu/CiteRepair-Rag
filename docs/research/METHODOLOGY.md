@@ -9,10 +9,13 @@ The proposal source [proposal_content.json](proposal_content.json) contains obje
 | BM25 + dense + RRF + reranking | [retrieval.py](../../src/citerepair/retrieval.py) |
 | Immutable spans / citation parsing | [claims.py](../../src/citerepair/claims.py) |
 | SCR / NCR / CECR / MEGCR / SCCR | [repair.py](../../src/citerepair/repair.py) |
+| Factual cues and evidence spans | [factual.py](../../src/citerepair/factual.py) |
 | End-to-end atomic claim pipeline | [pipeline.py](../../src/citerepair/pipeline.py) |
 | Independent proxy metrics | [evaluation.py](../../src/citerepair/evaluation.py) |
 | Smoke budget, manifests, checkpoints, resume | [experiments.py](../../src/citerepair/experiments.py) |
 | Manual calibration / corruption / reports | [analysis.py](../../src/citerepair/analysis.py) |
+| Blinded annotation / agreement / risk-coverage | [human.py](../../src/citerepair/human.py) |
+| Official ALCE-format export and guarded STR-EM | [alce_official.py](../../src/citerepair/alce_official.py) |
 
 ```mermaid
 flowchart TD
@@ -37,6 +40,10 @@ flowchart TD
 
 The five methods are independently selectable functions over common initial answer/features. The graph is a bipartite atom-evidence relation with bounded exact cover selection. SCCR's default score is uncalibrated; held-out isotonic calibration requires human labels and manual initiation. This is a proposed operationalization of the user's method descriptions, not a reproduction of a pre-existing SCCR publication.
 
-CECR now records conservative number and explicit-negation mismatch cues for each atom/evidence pair. Its configurable score weights entailment and semantic relevance against contradiction and mismatch; the margin compares a candidate with the most semantically similar non-entailing alternative. These cues do not establish full entity, temporal, qualifier or causal consistency, and no weights have been development-calibrated.
+CECR records number, date, quantity, entity, relation, qualifier and negation cues on selected evidence spans. It marks explicit same-entity/relation conflicts conservatively. Its configurable score weights entailment and semantic relevance against contradiction and mismatch; the margin compares a candidate with the most semantically similar non-entailing alternative. A claim-perturbation margin is used only for validated functional-year examples. A candidate with neither a real hard negative nor a validated perturbation abstains instead of comparing against zero. The cues do not establish universal factual consistency, and no weights have been development-calibrated.
 
 MEGCR and SCCR additionally send any proposed multi-document citation set to the repair NLI model as a combined premise against the full original sentence. An unverified proposed replacement is deferred and recorded. A combined-passage NLI judgment remains a proxy for compositional reasoning; the independent evaluator's multi-evidence metric still uses per-atom support and is labeled accordingly. NLI rejects inputs over 512 tokens instead of silently truncating decisive evidence.
+
+For a selected set $S$, MEGCR minimizes $|S| + \lambda R(S)$ subject to atomic evidence coverage and the maximum-citation bound. $R(S)$ is the mean across atoms of the lowest selected-edge value of $(1-\mathrm{entailment}) + \mathrm{contradiction} + \mathrm{factual\ mismatch}$. The current bounded exact enumeration is practical for the configured five passages and three-citation limit; it is not a general scalable graph solver. SCCR-Lite skips graph optimization, while SCCR-Full invokes it for citation-set selection. Default SCCR uses the full behavior.
+
+The lexical, contextual-token-alignment, LLM-selection and critic-deletion comparison selectors are local methodological approximations. The [manual execution guide](../experiments/EXPERIMENT_EXECUTION_GUIDE.md) names each one explicitly. Official ALCE-format export and the original evaluator's lightweight STR-EM invocation are separate from independent NLI proxy evaluation. Official AutoAIS citation scoring remains blocked pending verified full CUDA placement of its verifier and compatible evaluator dependencies.

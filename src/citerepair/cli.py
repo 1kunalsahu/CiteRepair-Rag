@@ -2,7 +2,7 @@ import argparse
 import json
 from pathlib import Path
 from .storage import ROOT, read_json, write_json
-from .repair import METHODS, BASELINES
+from .repair import METHODS, CORE_METHODS, BASELINES, ABLATIONS
 
 
 def prepare_models(cfg):
@@ -33,13 +33,14 @@ def main():
     group = runner.add_mutually_exclusive_group()
     group.add_argument('--count', type=int, default=1)
     group.add_argument('--all', action='store_true')
-    runner.add_argument('--methods', nargs='+', choices=METHODS + BASELINES, default=METHODS)
+    runner.add_argument('--methods', nargs='+', choices=METHODS + BASELINES, default=CORE_METHODS)
     runner.add_argument('--operating-mode', choices=['citation-only', 'citation+critic'], default='citation-only')
     runner.add_argument('--manual', action='store_true')
     runner.add_argument('--run-id', default='smoke')
     runner.add_argument('--resume', action='store_true')
     runner.add_argument('--secondary', action='store_true')
-    runner.add_argument('--ablation', choices=['none', 'no_dense', 'no_rerank', 'no_semantic', 'no_contrastive', 'no_graph', 'no_selective'], default='none')
+    runner.add_argument('--ablation', choices=ABLATIONS, default='none')
+    runner.add_argument('--retrieval-mode', choices=['hybrid', 'vanilla'], default='hybrid')
     for command in ['evaluate', 'report', 'update-paper']:
         p = sub.add_parser(command)
         p.add_argument('--run-id', required=True)
@@ -55,6 +56,32 @@ def main():
     rag = sub.add_parser('ragtruth')
     rag.add_argument('--count', type=int, default=50)
     rag.add_argument('--manual', action='store_true', required=True)
+    annotation = sub.add_parser('annotate-export')
+    annotation.add_argument('--run-id', required=True)
+    annotation.add_argument('--reviewers', type=int, default=2)
+    annotation.add_argument('--manual', action='store_true', required=True)
+    agreement = sub.add_parser('annotate-agreement')
+    agreement.add_argument('--reviewer-1', type=Path, required=True)
+    agreement.add_argument('--reviewer-2', type=Path, required=True)
+    agreement.add_argument('--output', type=Path, required=True)
+    agreement.add_argument('--manual', action='store_true', required=True)
+    coverage = sub.add_parser('risk-coverage')
+    coverage.add_argument('--adjudicated', type=Path, required=True)
+    coverage.add_argument('--private-key', type=Path, required=True)
+    coverage.add_argument('--output', type=Path, required=True)
+    coverage.add_argument('--manual', action='store_true', required=True)
+    stats = sub.add_parser('statistics')
+    stats.add_argument('--run-id', required=True)
+    stats.add_argument('--metric', default='citation_f1')
+    stats.add_argument('--draws', type=int, default=2000)
+    stats.add_argument('--manual', action='store_true', required=True)
+    official = sub.add_parser('alce-export')
+    official.add_argument('--run-id', required=True)
+    official.add_argument('--manual', action='store_true', required=True)
+    str_em = sub.add_parser('alce-str-em')
+    str_em.add_argument('--input', type=Path, required=True)
+    str_em.add_argument('--alce-repo', type=Path, required=True)
+    str_em.add_argument('--manual', action='store_true', required=True)
     args = parser.parse_args()
     cfg = read_json(args.config)
     if args.command == 'prepare-data':
@@ -73,10 +100,28 @@ def main():
         if args.secondary:
             cfg['primary_model'] = cfg['secondary_model']
         cfg['ablation'] = args.ablation
+        cfg['retrieval_mode'] = args.retrieval_mode
         print(run(cfg, args.dataset, None if args.all else args.count, args.methods, args.operating_mode, args.mode, args.manual, args.run_id, args.resume))
     else:
         from . import analysis
-        if args.command == 'calibrate':
+        if args.command == 'statistics':
+            from . import statistics
+            print(statistics.analyze(args.run_id, args.metric, args.draws, cfg['seed']))
+        elif args.command in ('alce-export', 'alce-str-em'):
+            from . import alce_official
+            if args.command == 'alce-export':
+                print(alce_official.export(args.run_id))
+            else:
+                print(alce_official.run_str_em(args.input, args.alce_repo))
+        elif args.command in ('annotate-export', 'annotate-agreement', 'risk-coverage'):
+            from . import human
+            if args.command == 'annotate-export':
+                print(human.export(args.run_id, args.reviewers, cfg['seed']))
+            elif args.command == 'annotate-agreement':
+                print(human.agreement(args.reviewer_1, args.reviewer_2, args.output))
+            else:
+                print(human.risk_coverage(args.adjudicated, args.private_key, args.output))
+        elif args.command == 'calibrate':
             analysis.calibrate(args.input, args.output)
         elif args.command == 'corrupt':
             analysis.corrupt(args.input, args.output, cfg['seed'])

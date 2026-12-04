@@ -1,5 +1,6 @@
 """Sequential CUDA model adapters with explicit release and provenance."""
 import json
+import os
 import time
 import requests
 from .gpu import initialize, release
@@ -16,6 +17,10 @@ def revision(model):
 class HuggingFace:
     def __init__(self, config):
         self.cfg = config
+        # Research inference uses previously pinned/downloaded revisions. Current
+        # Transformers may otherwise query optional Hub metadata despite a warm cache.
+        os.environ['HF_HUB_OFFLINE'] = '1'
+        os.environ['TRANSFORMERS_OFFLINE'] = '1'
 
     def embeddings(self, texts):
         name = self.cfg['embedding_model']
@@ -83,6 +88,45 @@ class HuggingFace:
                 del model
                 release()
         return Cache('rerank').get_or_compute({'model': name, 'revision': revision(name), 'pairs': pairs}, compute)
+
+    def token_alignment(self, pairs):
+        """BERTScore-style contextual token alignment; not an exact BERTScore reproduction."""
+        name = self.cfg['embedding_model']
+        def compute():
+            initialize()
+            import torch
+            import torch.nn.functional as F
+            from transformers import AutoTokenizer, AutoModel
+            tokenizer = AutoTokenizer.from_pretrained(name, revision=revision(name))
+            model = AutoModel.from_pretrained(name, revision=revision(name), dtype=torch.float16).to('cuda:0').eval()
+            results = []
+            try:
+                for claim, evidence in pairs:
+                    def encode(text):
+                        tokens = tokenizer(text, return_tensors='pt', truncation=False)
+                        if tokens['input_ids'].shape[1] > 512:
+                            raise ValueError('Token alignment input exceeds 512 tokens; shorten evidence span')
+                        tokens = tokens.to('cuda:0')
+                        with torch.inference_mode():
+                            vectors = model(**tokens).last_hidden_state[0].float()
+                        mask = tokens['attention_mask'][0].bool()
+                        mask[0] = False
+                        mask[-1] = False
+                        return F.normalize(vectors[mask], dim=-1)
+                    a, b = encode(claim), encode(evidence)
+                    if not a.numel() or not b.numel():
+                        results.append(0.0)
+                    else:
+                        matrix = a @ b.T
+                        precision = float(matrix.max(dim=0).values.mean())
+                        recall = float(matrix.max(dim=1).values.mean())
+                        results.append(max(0.0, 2 * precision * recall / (precision + recall)) if precision + recall > 0 else 0.0)
+                return results
+            finally:
+                del model
+                release()
+        return Cache('token-alignment').get_or_compute({'model': name, 'revision': revision(name),
+                                                       'pairs': pairs, 'definition': 'contextual-token-cosine-f1-v1'}, compute)
 
 
 class Ollama:

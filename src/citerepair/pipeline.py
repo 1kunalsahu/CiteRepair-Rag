@@ -18,7 +18,9 @@ def run_question(row, cfg, methods, mode, provenance):
     llm.unload_all()
     docs = retrieve(row['question'], row['docs'], hf, cfg)
     generation_keys = ['primary_model', 'context', 'num_batch', 'max_new_tokens', 'seed']
-    identity = {'row': row, 'docs': docs, 'cfg': {k: cfg[k] for k in generation_keys}, 'model_digest': provenance['model_digest'], 'source_sha256': provenance['source_sha256']}
+    identity = {'row': row, 'docs': docs, 'cfg': {k: cfg[k] for k in generation_keys},
+                'atom_mode': 'sentence' if cfg['ablation'] == 'no_atomic' else 'llm',
+                'model_digest': provenance['model_digest'], 'source_sha256': provenance['source_sha256']}
     def generate():
         model_digest = llm.load()
         try:
@@ -31,6 +33,10 @@ def run_question(row, cfg, methods, mode, provenance):
             if llm.events[-1].get('prompt_eval_count', 0) >= llm.options['num_ctx'] - 128:
                 raise RuntimeError('Prompt nearly fills context; cannot certify no evidence truncation')
             claims = segment(answer)
+            if cfg['ablation'] == 'no_atomic':
+                return {'answer': answer, 'claims': [asdict(c) for c in claims],
+                        'extraction_warnings': [{'reason': 'atomic_extraction_ablated'}],
+                        'llm_events': llm.events, 'model_digest': model_digest}
             atom_prompt = ('Extract factual propositions, not individual words. Each atom must be a complete standalone sentence with a subject and predicate. '
                            'Preserve entities, quantities and qualifications; add no facts. Return each id once with 1-5 atoms. '
                            'For a sentence expressing one fact, return the whole sentence as its sole atom. '
@@ -58,16 +64,51 @@ def run_question(row, cfg, methods, mode, provenance):
         raise ValueError('Repair and evaluation NLI models must differ')
     eval_pairs = [(d['text'], atom) for c in claims for atom in c.atoms for d in docs]
     independent = hf.classify(eval_pairs, cfg['evaluator_model'])
+    if 'BERTSCORE_INSPIRED' in methods:
+        alignment_pairs = [(atom, doc['text']) for claim in claims for atom in claim.atoms for doc in docs]
+        alignment = hf.token_alignment(alignment_pairs)
+        position = 0
+        for edges in features:
+            for edge in edges:
+                edge['bertscore_score'] = alignment[position]
+                position += 1
+    llm_decisions = None
+    if 'LLM_SELECT_INSPIRED' in methods:
+        schema = {'type': 'object', 'properties': {'citations': {'type': 'array', 'items': {'type': 'integer'}}},
+                  'required': ['citations'], 'additionalProperties': False}
+        llm.load()
+        try:
+            llm_decisions = []
+            for claim, edges in zip(claims, features, strict=True):
+                excerpts = '\n'.join(f"[{doc['id']}] {doc['text'][:400]}" for doc in docs)
+                prompt = ('Select only document IDs that directly support this claim. Return an empty list if none. '
+                          'Do not change the claim. Return JSON only.\nClaim: ' + claim.text + '\nEvidence:\n' + excerpts)
+                if len(prompt) > llm.options['num_ctx'] * 4:
+                    raise RuntimeError('LLM citation baseline exceeds conservative context budget')
+                candidate_ids = json.loads(llm.chat(prompt, schema))['citations']
+                known = {doc['id'] for doc in docs}
+                if not isinstance(candidate_ids, list) or any(type(i) is not int or i not in known for i in candidate_ids):
+                    raise ValueError('LLM citation baseline returned an invalid citation ID')
+                base = select('UNCHANGED', claim, edges, cfg)
+                unique = list(dict.fromkeys(candidate_ids))[:cfg['max_citations']]
+                llm_decisions.append({**base, 'citations': unique, 'changed': unique != claim.citations,
+                                      'action': 'LLM_BASELINE_SELECTION', 'reason': 'llm_citation_selection_inspired',
+                                      'confidence': None})
+        finally:
+            llm.unload_all()
     outputs = {}
     for method in methods:
         method_start = time.perf_counter()
-        decisions = [select(method, claim, edge, cfg) for claim, edge in zip(claims, features, strict=True)]
-        if method in ('MEGCR', 'SCCR'):
+        decisions = llm_decisions if method == 'LLM_SELECT_INSPIRED' else [select(method, claim, edge, cfg) for claim, edge in zip(claims, features, strict=True)]
+        if method in ('MEGCR', 'SCCR', 'SCCR_FULL', 'SCCR_LITE'):
             decisions = [verify_joint_selection(decision, claim, docs, hf, cfg)
                          for decision, claim in zip(decisions, claims, strict=True)]
-        critic = mode == 'citation+critic'
-        final = render(initial['answer'], claims, decisions, critic, cfg['critic_action'])
-        metrics = evaluate(initial['answer'], final, claims, decisions, docs, independent, cfg, row.get('qa_pairs'), critic and cfg['critic_action'] == 'remove')
+        critic = (mode == 'citation+critic' and cfg['ablation'] != 'no_hallucination') or method == 'CRITIC_DELETE_INSPIRED'
+        critic_action = 'remove' if method == 'CRITIC_DELETE_INSPIRED' else cfg['critic_action']
+        final = render(initial['answer'], claims, decisions, critic, critic_action)
+        metrics = evaluate(initial['answer'], final, claims, decisions, docs, independent, cfg,
+                           row.get('qa_pairs'), critic and critic_action == 'remove',
+                           row.get('gold_relevant_source_ids'))
         metrics['selection_latency_seconds'] = time.perf_counter() - method_start
         outputs[method] = {'answer': final, 'decisions': decisions, 'metrics': metrics, 'critic_flags': [c.id for c, d in zip(claims, decisions) if critic and d['unsupported']]}
     return {'id': row['id'], 'question': row['question'], 'initial': initial, 'docs': docs, 'features': features, 'independent_probabilities': independent, 'outputs': outputs, 'mode': mode, 'elapsed_seconds': time.perf_counter() - start, 'provenance': provenance}

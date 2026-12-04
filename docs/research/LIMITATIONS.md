@@ -1,0 +1,3 @@
+# Limitations
+
+The one-question smoke cannot establish comparative effectiveness or calibrated thresholds. ALCE passages are pre-retrieved and their text is bounded. LLM atomic decomposition can omit details; a detected numeric omission caused a sentence fallback in smoke. Entity, relation and negation cues are conservative heuristics. NLI can misclassify support and contradiction. Combined-premise NLI is not proof of multi-hop inference. The independent evaluator is an automatic proxy, not official ALCE AutoAIS or human truth. Several published baselines have inspired rather than exact implementations. The 6 GB GPU has not been shown to fit the official T5 XXL verifier. DOCX layout rendering remains unverified because conversion stalled or is unavailable locally.

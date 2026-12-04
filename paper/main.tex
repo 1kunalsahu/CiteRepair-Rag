@@ -24,12 +24,12 @@ Support is relative to available evidence and a fallible verifier; it is not wor
 \subsection{Retrieval and Generation}
 BM25 and normalized dense similarity rank ALCE's supplied candidate pool. Reciprocal rank fusion sums $1/(60+\operatorname{rank}_r(d))$ across rankings, followed by cross-encoder reranking. Qwen3-4B produces cited answers locally. Immutable sentence spans are mapped to LLM-extracted atomic propositions. This is reranking within a supplied pool, not full-Wikipedia retrieval.
 \subsection{Independent Selectors}
-SCR uses semantic similarity. NCR selects high-entailment, low-contradiction evidence. CECR additionally compares positive evidence against the highest-similarity non-entailing alternative and requires an entailment margin. MEGCR chooses a smallest passage subset covering all atoms:
+SCR uses semantic similarity. NCR selects high-entailment, low-contradiction evidence. CECR additionally compares positive evidence against the highest-similarity non-entailing alternative and requires an entailment margin. MEGCR chooses a bounded passage subset covering all atoms while penalizing estimated repair risk:
 \begin{equation}
-S^*=\arg\min_{S\subseteq D,|S|\leq B}|S|\quad
+S^*=\arg\min_{S\subseteq D,|S|\leq B}\left(|S|+\lambda R(S)\right)\quad
 \text{s.t.}\quad\forall a\in A(c),\exists d\in S:V(a,d)=1.
 \end{equation}
-Equal-size covers are ranked by summed best entailment. Bounded enumeration is feasible for five passages and $B=3$. The graph covers independently supported propositions; it does not prove cross-document compositional reasoning.
+Here $R(S)$ averages the lowest available per-atom entailment, contradiction and factual-mismatch risk within $S$. Bounded enumeration is feasible for five passages and $B=3$. Multi-document selections receive a separate combined-premise NLI check before a repair is accepted. This remains an imperfect test of compositional reasoning.
 \subsection{Selective Integrated Repair}
 SCCR retains valid original citations. Otherwise semantic, NLI and contrastive filters precede the graph selector. Its confidence is
 \begin{equation}
@@ -42,17 +42,29 @@ A held-out isotonic mapping $g$ permits repair when $g(q(c))\geq\tau_s$. Without
 \caption{Implemented local pipeline. GPU model stages execute sequentially.}
 \end{figure*}
 \section{Experimental Protocol}
-Primary evaluation uses ALCE-ASQA; secondary manual experiments use ELI5, Mistral-7B and RAGTruth. Controlled citation corruption requires verified supported claims and gold citations. Methods share initial answers and evidence for paired comparisons. Internal baselines are unchanged citations, semantic top-one and NLI top-one. These are not exact reproductions of published systems.
+Primary evaluation uses ALCE-ASQA; secondary manual experiments use ELI5, Mistral-7B and RAGTruth. Controlled citation corruption requires verified supported claims and gold citations. Methods share initial answers and evidence for paired comparisons. Internal baselines include unchanged citations, semantic/NLI/keyword top-one, and keyword-semantic and ALCE post-hoc-inspired selectors. The inspired variants are not exact reproductions of published systems. Sparse-only and hybrid retrieval are compared in separate runs because they change the evidence shown to the generator.
 An independent NLI model evaluates citation precision/recall/F1 proxies, repair success, false repair, laundering, unsupported and contradiction rates, supported retention and coverage. Exact character preservation and ASQA short-answer alias recall are separately recorded. Undefined denominators remain missing. Human adjudication and official-protocol reproduction are needed for stronger conclusions.
-Calibration and evaluation IDs must be disjoint. Planned ablations remove dense retrieval, reranking, semantic gating, contrastive filtering, graph selection or selective abstention. Paired uncertainty analysis and multiple-comparison handling must be preregistered before full results are examined.
+Calibration and evaluation IDs must be disjoint. Planned ablations remove dense retrieval, reranking, semantic gating, contrastive filtering, NLI, factual-mismatch cues, graph selection, atomic decomposition, hallucination filtering or selective abstention; two contrast-only variants isolate evidence and claim perturbations. Paired uncertainty analysis and multiple-comparison handling must be preregistered before full results are examined. Blinded human review, Cohen's kappa and empirical risk-coverage curves require manually collected labels. Official ALCE length and STR-EM are exported separately; official AutoAIS citation scoring remains pending a CUDA placement-safe evaluation setup and is never equated with NLI proxy metrics.
 \section{Results}
 \input{results.tex}
+\section{Planned Ablation Study}
+The manually initiated comparison will remove contrastive verification, NLI, factual cues, graph optimization, selective abstention, atomic extraction, reranking, and critic filtering one factor at a time. Evidence-only and claim-perturbation-only contrast are separate configurations. No ablation results are available yet.
+\section{Statistical Analysis Plan}
+The primary unit of resampling is the question to preserve within-response dependence among claims. Question-level paired bootstrap intervals, sign-flip randomization tests, paired effect sizes, and Holm correction are implemented for completed manual benchmarks. Hypotheses and primary metrics must be fixed before held-out runs; no full-result analysis has been executed.
+\section{Human Evaluation Plan}
+Two independent reviewers will receive method-blinded claim/evidence/response exports and label support, citation correctness, completeness, and preservation. Disagreements will be adjudicated while retaining initial labels. Cohen's kappa and human-labeled risk-coverage curves are implemented as manual analyses. No human labels exist yet.
+\section{Error Analysis and Efficiency}
+Planned error categories include unsupported claims, contradiction, wrong or invalid citations, multi-source insufficiency, abstention, and atomic extraction loss. Per-question result files preserve evidence edges and decisions for review. Logs record model tokens, stage timings, full-GPU placement checks and \texttt{nvidia-smi} telemetry. One same-ID warm-cache smoke is diagnostic only and cannot establish sustained efficiency or model superiority.
 \section{Limitations}
 Retrieval is restricted to supplied pools and bounded passage text. LLM atomic extraction, NLI judgments and hard-negative selection can be wrong. Different evaluation weights do not remove shared bias. Sentence removal can discard supported atoms in mixed sentences. Default thresholds are not calibrated. Published ALCE values cannot be directly compared to this project's proxy metrics. The literature review is targeted and novelty remains provisional.
 \section{Reproducibility and Execution Policy}
 The target is an RTX 4050 Laptop GPU with 6 GB VRAM and 16 GB RAM. CUDA is exclusive; models are loaded sequentially and CPU model fallback is forbidden. Model revisions, source/data/configuration hashes, raw outputs, decisions, checkpoints and telemetry are stored. Automatic execution is limited to validation, tests and at most ten ASQA questions. All larger research experiments require explicit manual initiation.
+\section{Ethical Considerations}
+Citation repair can make unsupported text appear credible. SCCR abstains under uncertain evidence and records citation laundering as an explicit outcome. The system uses locally hosted models and public research datasets; human review should avoid treating model support probabilities as ground truth. The current study does not establish causal citation faithfulness.
 \section{Conclusion}
 This paper specifies a testable claim-preserving citation-repair study. Comparative effectiveness, calibrated risk and sustained resource costs remain empirical questions for the planned manual experiments.
+\section{Future Work}
+Future work depends on manually initiated held-out comparisons, official evaluator compatibility, independent human adjudication, and broader prior-art analysis. Model fine-tuning and cloud inference are outside the current protocol.
 \bibliographystyle{IEEEtran}
 \bibliography{references}
 \end{document}

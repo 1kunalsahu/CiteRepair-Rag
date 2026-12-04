@@ -19,3 +19,11 @@ The same ID was rerun after adding the numeric-detail extraction guard in `resul
 After CECR scoring and NLI length-guard changes, `results/smoke-cecr-guard` completed on the same ID in 18.86 s with warmed generation and embedding caches. It recorded factual-mismatch features and full GPU placement. This cached time must not be compared with cold-start or uncached inference throughput.
 
 The latest same-ID smoke, `results/smoke-joint-check`, completed in 15.41 s with warmed caches. It exercised the current five-method pipeline but did not require multi-source verification on this question.
+
+## Selective-repair and offline-load validation
+
+After factual, CECR, MEGCR and SCCR changes, `results/smoke-selective-audit` completed on the same reserved ASQA ID in 102.57 s. Locally cached Hugging Face model loading nevertheless attempted optional network metadata requests and spent much of this time retrying. The implementation was changed to force offline Hugging Face inference after revisions are pinned and downloaded. `results/smoke-offline-validation` then completed on the same ID in 20.15 s with warm caches; an immediate `--resume` verified the completed checksum and skipped inference. The persistent ledger still contains only one distinct ASQA ID.
+
+The offline run recorded full Ollama GPU placement (2,675,410,206/2,675,410,206 bytes). Nineteen one-second telemetry samples reached 97% utilization, 2,750 MiB allocated VRAM, 52 C and 75.86 W. The one-question run had one recorded atomic-extraction fallback. These measurements validate execution at the fixed 2,048 context / 128 prompt-batch setting, not an optimum, comparative citation quality or sustained throughput. Sampling can miss peaks.
+
+After correcting the no-negative CECR guard, `results/smoke-contrastive-final` completed on the same reserved ASQA ID in 21.18 s with warm caches; immediate resume verified the stored result and skipped computation. All five core selectors ran. Ollama again reported full placement (2,675,410,206/2,675,410,206 bytes). Twenty telemetry samples reached 97% utilization, 2,750 MiB VRAM, 49 C and 76.24 W. One atomic-extraction fallback remained. The ledger contains one distinct ID. No pilot, tuning sweep, ablation or secondary-model research inference was run.

@@ -1,6 +1,7 @@
 """Independent evaluator probabilities, explicit denominators, no invented gold."""
 import re
 import string
+from math import log2
 from .claims import strip_citations
 
 
@@ -13,7 +14,25 @@ def normalize(text):
     return ' '.join(re.sub(r'\b(a|an|the)\b', ' ', text).split())
 
 
-def evaluate(answer, final, claims, decisions, docs, probabilities, cfg, qa_pairs=None, removed=False):
+def retrieval_metrics(docs, gold_source_ids):
+    """Compute ranked retrieval metrics only from externally supplied relevance IDs."""
+    if gold_source_ids is None:
+        return None
+    gold = {str(value) for value in gold_source_ids}
+    if not gold or not docs:
+        return None
+    relevant = [str(doc['source_id']) in gold for doc in docs]
+    hits = sum(relevant)
+    dcg = sum(int(hit) / log2(index + 2) for index, hit in enumerate(relevant))
+    ideal = sum(1 / log2(index + 2) for index in range(min(len(gold), len(docs))))
+    return {'k': len(docs), 'precision_at_k': hits / len(docs),
+            'recall_at_k': hits / len(gold),
+            'mrr_at_k': next((1 / (index + 1) for index, hit in enumerate(relevant) if hit), 0.0),
+            'ndcg_at_k': dcg / ideal if ideal else None,
+            'gold_relevant_count': len(gold)}
+
+
+def evaluate(answer, final, claims, decisions, docs, probabilities, cfg, qa_pairs=None, removed=False, retrieval_gold=None):
     doc_ids = [d['id'] for d in docs]
     pos = 0
     supported_claims = retained_supported = supported_cited = unsupported = contradicted = 0
@@ -86,7 +105,8 @@ def evaluate(answer, final, claims, decisions, docs, probabilities, cfg, qa_pair
             'abstention_rate': ratio(sum(d.get('reason') in ('abstain', 'selective_abstention') for d in decisions), len(claims)),
             'unresolved_citation_rate': ratio(sum(k and not v['after_valid'] for k, v in zip((c['kept'] for c in per_claim), per_claim)), kept_count),
             'repair_coverage': ratio(sum(c['changed'] and not c['before_valid'] for c in per_claim), erroneous),
-            'detection_metrics': None, 'official_alce_metrics': None, 'retrieval_metrics': None,
+            'detection_metrics': None, 'official_alce_metrics': None,
+            'retrieval_metrics': retrieval_metrics(docs, retrieval_gold),
             'counts': {'claims': len(claims), 'kept': kept_count, 'citations': citation_count, 'eligible_repairs': eligible, 'originally_valid': originally_valid, 'initially_unsupported': initially_unsupported, 'initially_erroneous': erroneous, 'changes': changes, 'supported': supported_claims, 'invalid_citations': invalid_ids},
             'claims': per_claim, 'evaluator': cfg['evaluator_model'],
             'metric_status': 'automatic sentence-level independent NLI proxies; joint evidence, official ALCE and human labels unavailable'}

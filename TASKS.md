@@ -4,11 +4,25 @@
 - [x] Create separate local repository, environment, datasets, primary model and pinned HF models.
 - [x] Implement initial pipeline, five methods, CLI guards, caches, checkpoints, dashboard and synthetic tests.
 - [x] Fix malformed atomic extraction and pass one-question ASQA smoke with five methods and verified checkpoint resume.
-- [ ] Audit and complete methods, baselines, ablations and extended metrics against full master prompt.
+- [x] Audit baseline and metric coverage against the full master prompt; record exact versus inspired implementations and pending evidence in the requirement audit.
+- [ ] Reproduce exact published baselines or preserve inspired labeling; add remaining specialized metrics/plots only when appropriate judgments exist.
 - [x] Correct automatic metric denominators and add invalid-reference filtering to SCCR with synthetic tests.
 - [x] Add numeric-detail guard to atomic extraction; rerun the same reserved smoke question and verify resume.
 - [x] Add conservative CECR mismatch cues, configurable score weights, combined-premise NLI check for multi-source repairs and explicit NLI length guard.
+- [x] Extend factual cue extraction, evidence-span selection and MEGCR citation-count-plus-risk objective; verify with synthetic tests.
+- [x] Add SCCR-Lite/Full selectors, explicit abstention and conflict actions, calibration boundary tests, and the complete listed ablation switches.
+- [x] Add blinded CSV/XLSX human annotation export, independent reviewer agreement, and guarded ALCE-format export with lightweight official STR-EM invocation.
+- [x] Add manual human-labeled risk-coverage calculation and lexical/TF-IDF-inspired baseline selectors; expose vanilla versus hybrid retrieval as separate run configurations.
+- [x] Revalidate all five methods on the same reserved ASQA ID after method changes; force pinned model inference offline and verify checkpoint resume.
+- [x] Add manual BERTScore-style, local LLM citation-selection and critic-deletion-inspired comparison selectors without claiming exact published reproductions.
+- [x] Pin an optional official ALCE source checkout and verify its original lightweight evaluator on synthetic input; generate uv lockfile.
+- [x] Implement manual-only question-level paired statistics and multi-format measured-data plots; validate with synthetic tests.
+- [x] Create required research handoff Markdown documents, implementation-status DOCX/PDF, and a requirement audit; visually inspect final-report PDF.
+- [x] Expand the read-only dashboard to show stored claims, evidence edges, actions, metrics, filtering and downloads.
+- [x] Add a guarded, explicitly clicked one-question dashboard demo using the actual CUDA pipeline; never launch it on startup or record it as a research benchmark.
+- [x] Require a real hard negative or validated claim perturbation for contrastive acceptance; rerun the same reserved ASQA smoke ID and verify resume.
+- [x] Add conditional gold-based retrieval rank metrics, descriptive latency percentiles, and measured-data decision/claim/calibration/confusion plots; verify with synthetic tests.
 - [x] Verify secondary Ollama model download without running cross-model inference.
 - [x] Produce and visually inspect six-page proposal PDF.
-- [ ] Render/inspect DOCX pages; Word COM export stalled previously.
-- [ ] Record actual GPU performance and final blockers; verify manual guide commands.
+- [ ] Render/inspect DOCX pages; Word COM export stalled and bundled renderer lacks local dependencies/LibreOffice.
+- [x] Record actual GPU smoke performance and final blockers; update implemented manual guide commands.

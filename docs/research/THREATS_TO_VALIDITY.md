@@ -1,0 +1,3 @@
+# Threats to validity
+
+Internal: extraction errors, bounded sources and NLI miscalibration can affect methods differently. Separate evaluator weights do not eliminate all bias. Construct: NLI support proxies differ from human attribution, official ALCE AutoAIS and causal citation faithfulness. External: one local Q4 generator, 6 GB GPU and supplied ALCE candidate pools may not generalize. Statistical: claims within one response are dependent, so resample questions and correct multiple comparisons. Procedural: deterministic prefix selection can introduce ordering bias; freeze splits and report IDs. Human: implicit support and multi-source reasoning invite disagreement, so retain independent labels and adjudication.

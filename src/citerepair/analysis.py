@@ -6,6 +6,19 @@ from pathlib import Path
 from .storage import ROOT, read_json, write_json, file_digest
 
 
+def latency_summary(results):
+    import numpy as np
+    values = [float(row['elapsed_seconds']) for row in results]
+    if not values:
+        raise ValueError('No completed question latencies')
+    return {'n_questions': len(values), 'mean_seconds': float(np.mean(values)),
+            'median_seconds': float(np.median(values)),
+            'p90_seconds': float(np.quantile(values, .90)),
+            'p95_seconds': float(np.quantile(values, .95)),
+            'total_seconds': float(sum(values)),
+            'scope': 'stored end-to-end question latency; cache state may vary'}
+
+
 def calibrate(source, destination):
     from sklearn.isotonic import IsotonicRegression
     data = read_json(source)
@@ -57,6 +70,13 @@ def process_run(command, run_id, cfg):
     results = [read_json(p) for p in sorted((directory / 'questions').glob('*.json'))]
     if len(results) != len(state['completed']):
         raise ValueError('Result count mismatch')
+    if command == 'update-paper' and manifest['run_mode'] != 'benchmark':
+        raise ValueError('Paper research-result insertion requires a completed manually initiated benchmark; smoke is not research evidence')
+    if command in ('report', 'update-paper'):
+        write_json(directory / 'efficiency.json', {'run_mode': manifest['run_mode'],
+                   'model': manifest['config']['primary_model'],
+                   'context': manifest['config']['context'], 'prompt_batch': manifest['config']['num_batch'],
+                   **latency_summary(results)})
     if command == 'evaluate':
         from .gpu import exclusive
         from .models import HuggingFace, Ollama
@@ -95,12 +115,56 @@ def process_run(command, run_id, cfg):
         import matplotlib
         matplotlib.use('Agg')
         import matplotlib.pyplot as plt
-        fig, ax = plt.subplots(figsize=(8, 4))
-        ax.bar([r['method'] for r in rows], [r.get('citation_f1', 0) for r in rows])
-        ax.set(ylabel='Automatic citation F1 proxy', ylim=(0, 1), title=f"{manifest['run_mode']} only: {len(results)} questions")
-        fig.tight_layout()
-        fig.savefig(directory / 'citation-f1.png', dpi=180)
-        plt.close(fig)
+        figures = {'citation_precision': 'Citation precision', 'citation_recall': 'Citation recall',
+                   'citation_f1': 'Citation F1', 'unsupported_claim_rate': 'Unsupported-claim rate',
+                   'supported_claim_retention': 'Supported-claim retention',
+                   'repair_success_rate': 'Repair success', 'false_repair_rate': 'False repair rate',
+                   'citation_laundering_rate': 'Citation laundering rate',
+                   'selection_latency_seconds': 'Selection latency (seconds)'}
+        for metric, label in figures.items():
+            present = [row for row in rows if metric in row]
+            if not present:
+                continue
+            fig, ax = plt.subplots(figsize=(max(7, len(present) * 1.1), 4))
+            ax.bar([row['method'] for row in present], [row[metric] for row in present])
+            ax.set(ylabel=label + (' — automatic proxy' if metric != 'selection_latency_seconds' else ''),
+                   title=f"{manifest['run_mode']} only: {len(results)} questions")
+            ax.tick_params(axis='x', labelrotation=35)
+            fig.tight_layout()
+            stem = metric.replace('_', '-')
+            for extension in ('png', 'svg', 'pdf'):
+                fig.savefig(directory / f'{stem}.{extension}', dpi=180)
+            plt.close(fig)
+        actions = {}
+        for question in results:
+            for method, output in question['outputs'].items():
+                for decision in output['decisions']:
+                    key = (method, decision.get('action', 'UNKNOWN'))
+                    actions[key] = actions.get(key, 0) + 1
+        if actions:
+            labels = [method + ': ' + action for method, action in actions]
+            fig, ax = plt.subplots(figsize=(max(8, len(labels) * .55), 4))
+            ax.bar(labels, list(actions.values()))
+            ax.set(ylabel='Stored claim decision count', title=f"{manifest['run_mode']} decision categories")
+            ax.tick_params(axis='x', labelrotation=65)
+            fig.tight_layout()
+            for extension in ('png', 'svg', 'pdf'):
+                fig.savefig(directory / f'error-category-distribution.{extension}', dpi=180)
+            plt.close(fig)
+        before_after = [(row['method'], row.get('factual_claims_before'), row.get('factual_claims_after'))
+                        for row in rows if 'factual_claims_before' in row and 'factual_claims_after' in row]
+        if before_after:
+            x = np.arange(len(before_after))
+            fig, ax = plt.subplots(figsize=(max(7, len(x) * 1.1), 4))
+            ax.bar(x - .2, [item[1] for item in before_after], width=.4, label='Before')
+            ax.bar(x + .2, [item[2] for item in before_after], width=.4, label='After')
+            ax.set(xticks=x, xticklabels=[item[0] for item in before_after],
+                   ylabel='Mean factual claims per question', title=f"{manifest['run_mode']} claim counts")
+            ax.legend()
+            fig.tight_layout()
+            for extension in ('png', 'svg', 'pdf'):
+                fig.savefig(directory / f'before-after-claims.{extension}', dpi=180)
+            plt.close(fig)
     else:
         if manifest['run_mode'] != 'benchmark':
             raise ValueError('Paper research-result insertion requires a completed manually initiated benchmark; smoke is not research evidence')

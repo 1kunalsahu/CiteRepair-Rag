@@ -10,3 +10,4 @@ logs/
 results/
 tmp/
 *.lock.tmp
+third_party/ALCE/

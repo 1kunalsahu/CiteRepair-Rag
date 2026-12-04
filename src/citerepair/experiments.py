@@ -8,7 +8,7 @@ from .data import load
 from .gpu import exclusive, Telemetry
 from .models import Ollama
 from .pipeline import run_question
-from .repair import METHODS, BASELINES
+from .repair import METHODS, CORE_METHODS, BASELINES
 
 
 def enforce(mode, dataset, count, manual, methods, cfg):
@@ -19,6 +19,10 @@ def enforce(mode, dataset, count, manual, methods, cfg):
             raise ValueError('Smoke permits only 1-10 ASQA questions')
         if cfg['primary_model'] != 'qwen3:4b' or cfg['ablation'] != 'none' or cfg.get('calibration'):
             raise ValueError('Smoke cannot perform cross-model, ablation or calibration experiments')
+        if cfg.get('retrieval_mode', 'hybrid') != 'hybrid':
+            raise ValueError('Smoke requires the configured hybrid retrieval pipeline')
+        if any(method in ('BERTSCORE_INSPIRED', 'LLM_SELECT_INSPIRED', 'CRITIC_DELETE_INSPIRED') for method in methods):
+            raise ValueError('Comparison baselines require a manually initiated non-smoke run')
         if not set(methods).issubset(METHODS + BASELINES):
             raise ValueError('Unknown method')
 
@@ -38,7 +42,7 @@ def reserve_smoke(rows, dataset_sha, root=ROOT):
 
 
 def run(cfg, dataset='asqa', count=1, methods=None, operating_mode='citation-only', run_mode='smoke', manual=False, run_id='smoke', resume=False):
-    methods = methods or METHODS
+    methods = methods or CORE_METHODS
     enforce(run_mode, dataset, count, manual, methods, cfg)
     if not run_id or any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_' for c in run_id):
         raise ValueError('Run ID must contain only letters, digits, hyphen and underscore')
