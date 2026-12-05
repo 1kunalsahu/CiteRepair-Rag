@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from .storage import digest
 
 TOKEN = re.compile(r"[\w]+(?:[.,][0-9]+)?", re.UNICODE)
 NUMBER = re.compile(r"(?<!\w)\d+(?:[.,]\d+)*(?!\w)")
@@ -91,6 +92,71 @@ def nli_premise(claim: str, document: dict) -> dict:
     title = document.get('title', '').strip()
     prefix = title.rstrip('. ') + '. ' if title else ''
     return {**span, 'premise': prefix + span['text']}
+
+
+def joint_nli_premise(claim: str, documents: list[dict], tokenizer, max_tokens: int = 512) -> dict:
+    """Choose complete, claim-relevant sentence windows from every cited source.
+
+    No token truncation is allowed. Offsets and omitted claim terms are returned
+    so a shortened premise cannot silently become proof of joint support.
+    """
+    if not documents:
+        raise ValueError('Joint verification requires cited documents')
+    terms = {fold(t) for t in TOKEN.findall(claim) if len(t) > 3}
+    numbers = set(NUMBER.findall(claim))
+    choices = []
+    for doc in documents:
+        passage = doc['text']
+        chunks = [(m.start(), m.end()) for m in re.finditer(r'[^.!?\n]+(?:[.!?]+|$)', passage)
+                  if m.group().strip()]
+        if not chunks:
+            chunks = [(0, len(passage))]
+        candidates = []
+        for i in range(len(chunks)):
+            for j in range(i, min(i + 3, len(chunks))):
+                start, end = chunks[i][0], chunks[j][1]
+                snippet = passage[start:end].strip()
+                title = doc.get('title', '').strip()
+                text = (title.rstrip('. ') + '. ' if title else '') + snippet
+                found = terms & {fold(t) for t in TOKEN.findall(text)}
+                found_numbers = numbers & set(NUMBER.findall(text))
+                candidates.append({'doc': doc['id'], 'start': start, 'end': end,
+                                   'text': text, 'found': found, 'numbers': found_numbers,
+                                   'source_digest': digest(passage)})
+        # Retain the strongest short and long windows. The final choice scores
+        # union coverage across sources, not isolated document overlap.
+        candidates.sort(key=lambda c: (len(c['found']) + 3 * len(c['numbers']),
+                                       -len(c['text']), -c['start']), reverse=True)
+        choices.append(candidates[:16])
+    # Bounded beam avoids an exponential product when an original answer cites
+    # all five retrieved documents. Every retained candidate fits the model.
+    beam = [([], set(), set(), 0)]
+    for candidates in choices:
+        expanded = []
+        for prior, covered, covered_numbers, _ in beam:
+            for candidate in candidates:
+                combination = prior + [candidate]
+                premise = '\n\n'.join(c['text'] for c in combination)
+                count = len(tokenizer(premise, claim, truncation=False)['input_ids'])
+                if count <= max_tokens:
+                    expanded.append((combination, covered | candidate['found'],
+                                     covered_numbers | candidate['numbers'], count))
+        expanded.sort(key=lambda item: (len(item[2]), len(item[1]), -item[3]), reverse=True)
+        beam = expanded[:32]
+        if not beam:
+            break
+    if not beam:
+        return {'available': False, 'reason': 'no_complete_sentence_window_fits',
+                'max_tokens': max_tokens, 'source_digests': [digest(d['text']) for d in documents]}
+    combination, covered, _, count = beam[0]
+    premise = '\n\n'.join(c['text'] for c in combination)
+    all_available = set().union(*(terms & {fold(t) for t in TOKEN.findall(
+        d.get('title', '') + ' ' + d['text'])} for d in documents))
+    omitted = sorted(all_available - covered)
+    return {'available': True, 'premise': premise, 'tokens': count,
+            'max_tokens': max_tokens, 'spans': [{k: c[k] for k in ('doc', 'start', 'end', 'source_digest')}
+                                              for c in combination],
+            'omitted_claim_terms': omitted, 'coverage_complete': not omitted}
 
 
 def assess(claim: str, evidence: str) -> dict:

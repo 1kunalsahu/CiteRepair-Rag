@@ -72,6 +72,9 @@ else:
     st.warning(f"{manifest['run_mode']} results. Smoke results are diagnostic, not research conclusions.")
     st.caption(f"Stored model: {manifest['config']['primary_model']} | Dataset: {manifest['dataset']} | Mode: {manifest['operating_mode']}")
     checkpoint = read_json(folder / 'checkpoint.json')
+    if checkpoint['status'] != 'complete':
+        st.error('Incomplete run: stored records are diagnostics only, not a completed benchmark or paper result.')
+        st.write('Failed question IDs and reasons:', checkpoint.get('failed', {}))
     st.write(f"Completion status: **{checkpoint['status']}** — {len(checkpoint['completed'])} of {len(manifest['question_ids'])} questions stored")
     st.progress(len(checkpoint['completed']) / max(1, len(manifest['question_ids'])))
     versioned = folder / 'primary-v2'
@@ -79,11 +82,12 @@ else:
     primary_file = primary_folder / 'primary_metrics.json'
     replay_file = folder / 'primary-replay-v2.json'
     replay = read_json(replay_file) if primary_folder == versioned and replay_file.exists() else None
-    primary = read_json(primary_file) if primary_file.exists() else None
+    primary = read_json(primary_file) if checkpoint['status'] == 'complete' and primary_file.exists() else None
     if primary:
         rows = primary['metrics']
         method_names = [row['method'] for row in rows]
-        proposed = 'SCCR + Critic Removal' if 'SCCR + Critic Removal' in method_names else 'SCCR'
+        proposed = next((name for name in ('SCCR + Experimental Critic', 'SCCR + Critic Removal', 'SCCR')
+                         if name in method_names), method_names[0])
         method = st.selectbox('Proposed or comparison method', method_names,
                               index=method_names.index(proposed) if proposed in method_names else 0)
         selected = next(row for row in rows if row['method'] == method)
@@ -165,6 +169,18 @@ else:
                                'original citations': claim['citations'], 'repaired citations': decision['citations']})
         st.dataframe(claim_rows, hide_index=True, width='stretch',
                      alt='Claim labels with original and repaired source references')
+        if any('critic' in decision for decision in decisions):
+            with st.expander('Critic validation diagnostics'):
+                st.dataframe([{'claim_id': claim['id'], 'category': decision['critic']['category'],
+                               'risk': decision['critic'].get('risk'),
+                               'removed': decision['critic'].get('remove_claim', False)}
+                              for claim, decision in zip(result['initial']['claims'], decisions, strict=True)],
+                             hide_index=True, width='stretch',
+                             alt='Critic categories, risk scores and removal decisions for stored claims')
+                if metrics:
+                    st.json({'supported_claim_retention': metrics.get('supported_claim_retention'),
+                             'supported_claim_deletion_rate': metrics.get('supported_claim_deletion_rate'),
+                             'factual_claims_after': metrics.get('factual_claims_after')})
         for doc in result['docs']:
             with st.expander(f"Evidence [{doc['id']}] — {doc['title']}"):
                 st.text(doc['text'])

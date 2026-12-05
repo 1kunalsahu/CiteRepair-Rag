@@ -5,7 +5,7 @@ from dataclasses import dataclass, asdict
 CITATION = re.compile(r'\[\s*\d+(?:\s*[,;]\s*\d+)*\s*\]')
 _TOKEN = r'\[\s*\d+(?:\s*[,;]\s*\d+)*\s*\]'
 # A conjunction between two citation tokens is citation syntax, not claim text.
-CITATION_RUN = re.compile(_TOKEN + r'(?:[ \t]*(?:(?:,|;|and|&)\s*)?' + _TOKEN + r')+', re.I)
+CITATION_RUN = re.compile(_TOKEN + r'(?:[ \t]*(?:(?:[,;][ \t]*(?:and[ \t]+)?)|(?:and|&)[ \t]*)?' + _TOKEN + r')+', re.I)
 
 
 def strip_citations(text):
@@ -71,6 +71,13 @@ def segment(answer):
     start = 0
     for match in re.finditer(r'[.!?]|\n+', answer):
         end = match.end()
+        if match.group() == '.':
+            around = answer[max(0, match.start() - 4):min(len(answer), end + 4)]
+            # Initials and common dotted abbreviations are not sentence ends.
+            if (re.search(r'\b[A-Za-z]\.\s*[A-Za-z]\b', around) and
+                    re.match(r'\s*[A-Za-z]\b', answer[end:])) or re.search(
+                        r'(?:\b[A-Za-z]\.){2,}$', answer[:end]):
+                continue
         if not match.group().startswith('\n') and not (end == len(answer) or answer[end].isspace()):
             continue
         if not match.group().startswith('\n'):
@@ -126,6 +133,12 @@ def render(answer, claims, decisions, critic=False, action='flag'):
                 result = cleaned[:first] + replacement + cleaned[first:]
         else:
             pos = len(raw.rstrip())
+            # A new citation after a sentence-ending period can join a citation
+            # leading the next sentence into one CITATION_RUN across the space.
+            # Put it before the punctuation, leaving every non-citation byte intact.
+            terminal = re.search(r'[.!?]["\'\)\]]*$', raw[:pos])
+            if terminal:
+                pos = terminal.start()
             result = raw[:pos] + replacement + raw[pos:]
         edits.append((claim.start, claim.end, result))
     result = answer

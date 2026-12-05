@@ -2,6 +2,7 @@
 import json
 import os
 import time
+from functools import lru_cache
 import requests
 from .gpu import initialize, release
 from .storage import ROOT, Cache, read_json, write_json, digest
@@ -12,6 +13,12 @@ def revision(model):
     if not manifest.exists() or model not in read_json(manifest):
         raise RuntimeError('Run prepare-models to pin Hugging Face revisions first')
     return read_json(manifest)[model]['revision']
+
+
+@lru_cache(maxsize=2)
+def nli_tokenizer(name):
+    from transformers import AutoTokenizer
+    return AutoTokenizer.from_pretrained(name, revision=revision(name), local_files_only=True)
 
 
 class HuggingFace:
@@ -42,7 +49,7 @@ class HuggingFace:
             initialize()
             import torch
             from transformers import AutoTokenizer, AutoModelForSequenceClassification
-            tokenizer = AutoTokenizer.from_pretrained(name, revision=revision(name))
+            tokenizer = nli_tokenizer(name)
             model = AutoModelForSequenceClassification.from_pretrained(name, revision=revision(name), torch_dtype=torch.float16).to('cuda:0').eval()
             labels = {int(k): str(v).lower() for k, v in model.config.id2label.items()}
             if set(labels.values()) != {'entailment', 'contradiction', 'neutral'}:

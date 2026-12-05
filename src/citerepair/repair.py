@@ -2,11 +2,11 @@
 from itertools import combinations
 import numpy as np
 from .storage import read_json
-from .factual import assess, nli_premise, verified_perturbation
+from .factual import assess, nli_premise, verified_perturbation, joint_nli_premise
 from .retrieval import tokens
 
 CORE_METHODS = ['SCR', 'NCR', 'CECR', 'MEGCR', 'SCCR']
-METHODS = CORE_METHODS + ['SCCR_LITE', 'SCCR_FULL', 'SCCR_CRITIC']
+METHODS = CORE_METHODS + ['SCCR_LITE', 'SCCR_FULL', 'SCCR_CRITIC', 'SCCR_CRITIC_EXPERIMENTAL']
 BASELINES = ['UNCHANGED', 'SEMANTIC_TOP1', 'NLI_TOP1', 'KEYWORD_TOP1',
              'KEYWORD_SEMANTIC_INSPIRED', 'ALCE_POSTHOC_INSPIRED',
              'BERTSCORE_INSPIRED', 'LLM_SELECT_INSPIRED', 'CRITIC_DELETE_INSPIRED']
@@ -121,27 +121,37 @@ def verify_joint_selection(decision, claim, docs, hf, cfg):
     """Check that a multi-source set jointly supports the full source claim."""
     if len(decision['citations']) <= 1:
         return {**decision, 'joint_evidence_verified': None}
-    by_id = {doc['id']: doc['text'] for doc in docs}
+    by_id = {doc['id']: doc for doc in docs}
     if any(i not in by_id for i in decision['citations']):
         raise ValueError('Joint verification received an unknown citation ID')
-    premise = '\n\n'.join(by_id[i] for i in decision['citations'])
-    probability = hf.classify([(premise, claim.text)], cfg['nli_model'])[0]
+    from .models import nli_tokenizer
+    selection = joint_nli_premise(claim.text, [by_id[i] for i in decision['citations']],
+                                  nli_tokenizer(cfg['nli_model']))
+    if not selection['available'] or not selection.get('coverage_complete', False):
+        original = [i for i in claim.citations if i in by_id]
+        return {**decision, 'citations': original if decision['changed'] else decision['citations'],
+                'changed': (original != claim.citations) if decision['changed'] else decision['changed'],
+                'reason': 'defer_joint_evidence_span_incomplete',
+                'joint_evidence_verified': False, 'joint_evidence_selection': selection}
+    probability = hf.classify([(selection['premise'], claim.text)], cfg['nli_model'])[0]
     verified = probability['entailment'] >= cfg['entailment_threshold'] and probability['contradiction'] <= cfg['contradiction_threshold']
     if verified:
-        return {**decision, 'joint_evidence_verified': True, 'joint_probabilities': probability}
+        return {**decision, 'joint_evidence_verified': True, 'joint_probabilities': probability,
+                'joint_evidence_selection': selection}
     # Defer a proposed multi-source repair rather than laundering incomplete evidence.
     if decision['changed']:
         original = [i for i in claim.citations if i in by_id]
         return {**decision, 'citations': original, 'changed': original != claim.citations,
                 'reason': 'defer_joint_evidence_unverified', 'joint_evidence_verified': False,
-                'joint_probabilities': probability}
-    return {**decision, 'joint_evidence_verified': False, 'joint_probabilities': probability}
+                'joint_probabilities': probability, 'joint_evidence_selection': selection}
+    return {**decision, 'joint_evidence_verified': False, 'joint_probabilities': probability,
+            'joint_evidence_selection': selection}
 
 
 def select(method, claim, edges, cfg):
     if method not in METHODS + BASELINES:
         raise ValueError(method)
-    if method == 'SCCR_CRITIC':
+    if method in ('SCCR_CRITIC', 'SCCR_CRITIC_EXPERIMENTAL'):
         method = 'SCCR'
     if not edges or not claim.atoms:
         raise ValueError('Citation selection requires atomic claims and evidence edges')

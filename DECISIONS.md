@@ -1,5 +1,10 @@
 # Design decisions
 
+29. For an uncited claim followed by a sentence-leading citation, insert a new citation before terminal punctuation to preserve citation-stripped text exactly. Keep the global assertion. Treat dotted initials/abbreviations as one parent claim.
+30. Multi-source NLI selects complete, token-counted sentence windows from every cited source within 512 tokens, records source digests and offsets, and defers when available claim terms would be omitted. No hypothesis or model-input truncation is allowed. Bounded beam selection prevents an exponential search on five citations.
+31. `SCCR_CRITIC_EXPERIMENTAL` is opt-in, paired with SCCR and separate from the original conservative critic. It searches only the permitted evidence pool, uses development-only human-adjudicated risk calibration, vetoes uncertain/support-anchored claims, and keeps supported-claim/empty-answer safeguards. The independent evaluator remains diagnostic only.
+32. A new source-hashed run may reuse the 46 benchmark-v6 checkpoint-bound answer logs; failed checkpoint entries lack bound answer events, so the four answers must be visibly regenerated. Never bypass resume identity or import old method results.
+
 27. Treat repair-NLI low entailment as insufficient evidence, not hallucination. A numeric/phrase anchor in retrieved text vetoes removal without being counted as verified support. Only a single atomic claim with two distinct-source explicit factual conflicts and no support anchor can become an automatic removal candidate; keep at least one repair-supported claim and defer multiple removals. This operational gate is not a human truth label.
 28. `SCCR_CRITIC` uses SCCR citation decisions plus a separate removal gate. `SCCR` stays citation-only even in the paired critic run. Independent evaluator probabilities never enter critic inputs; use them only to measure retention afterward. Answer reuse may cross methods, operating mode and critic action because the full answer prompt is rechecked byte-for-byte; all generation/retrieval settings and historical hashes remain strict.
 

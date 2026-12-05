@@ -1,5 +1,54 @@
 # Manual experiment execution guide
 
+## Benchmark-v6 recovery and separate experimental critic (manual only)
+
+The immutable `benchmark-v6-50` is **partial, 46/50**. Four failures were diagnosed without rerunning it; see the [benchmark-v6 audit](../research/BENCHMARK_V6_RELIABILITY_AND_CRITIC_AUDIT.md). Execute these commands from the project root in PowerShell. Initialize the dedicated NVIDIA UUID in every new shell and start the project Ollama server separately if it is not already running:
+
+```powershell
+& .\scripts\Initialize-Gpu.ps1
+& .\scripts\Start-OllamaCuda.ps1
+```
+
+In a second initialized PowerShell shell, manually launch a **fresh** 50-question run. It reuses 46 hash-bound answers from v6 and explicitly regenerates the four failed questions; it recomputes all downstream stages. Expect `results/benchmark-v7-50/manifest.json`, `checkpoint.json`, `questions/*.json` and GPU telemetry. The same Qwen3-4B, five-document retrieval and sequential NLI stages require several minutes to hours, up to the available 6 GB VRAM, and enough disk for per-question traces. This is a resource estimate, not a measured v7 runtime.
+
+```powershell
+& .\.venv\Scripts\python.exe -m citerepair.cli run --mode benchmark --count 50 --methods UNCHANGED SCR NCR CECR MEGCR SCCR SCCR_CRITIC --operating-mode citation+critic --critic-action remove --manual --run-id benchmark-v7-50 --reuse-answers-from benchmark-v6-50
+```
+
+If interrupted, use the **identical** command with `--resume` appended. The manifest pins source/config/model/reuse-log hashes; a changed source or configuration needs another new run ID. The runner verifies completed question-file hashes and retries only incomplete/failed questions. Generate the primary report only after 50/50 complete:
+
+```powershell
+& .\.venv\Scripts\python.exe -m citerepair.cli run --mode benchmark --count 50 --methods UNCHANGED SCR NCR CECR MEGCR SCCR SCCR_CRITIC --operating-mode citation+critic --critic-action remove --manual --run-id benchmark-v7-50 --reuse-answers-from benchmark-v6-50 --resume
+& .\.venv\Scripts\python.exe -m citerepair.cli report --run-id benchmark-v7-50 --manual
+```
+
+The report writes pooled Faithfulness, UCR and Citation F1 under `results/benchmark-v7-50/primary-v2/`, alongside separate diagnostics. To inspect the old incomplete run without making a final result, use:
+
+```powershell
+& .\.venv\Scripts\python.exe -m citerepair.cli partial-report --run-id benchmark-v6-50 --manual
+```
+
+The **experimental** critic needs development data disjoint from the first 50 ASQA questions. The following manual 20-question development run uses zero-based offset `--start 50`. `--critic-action flag` logs claim-level recovery/risk but removes nothing. It does not alter the original SCCR or `SCCR_CRITIC`. Expect a separate `results/critic-dev-20/` manifest, traces and telemetry; resource use resembles other 20-question GPU runs.
+
+```powershell
+& .\.venv\Scripts\python.exe -m citerepair.cli run --mode benchmark --start 50 --count 20 --methods SCCR SCCR_CRITIC_EXPERIMENTAL --operating-mode citation+critic --critic-action flag --manual --run-id critic-dev-20
+& .\.venv\Scripts\python.exe -m citerepair.cli critic-export-dev --run-id critic-dev-20 --output docs\experiments\critic-dev-labels.json --manual
+```
+
+Have **two independent reviewers** adjudicate every exported candidate using the question, original claim, evidence pool and answer completeness. Resolve disagreements; set each `safe_to_remove` boolean and `human_adjudicated` to `true`. This human step is mandatory and cannot be auto-filled from benchmark metrics or the independent NLI evaluator. Once complete, fit the threshold and run a **new manually initiated** paired 50-question comparison. Calibration writes `configs/critic-dev-calibration.json` with development IDs, label/checkpoint hashes and zero *observed* development false removals. The evaluation runner rejects any overlap between those development IDs and evaluation IDs. Do not commit private annotation labels unless their use is authorized.
+
+```powershell
+& .\.venv\Scripts\python.exe -m citerepair.cli critic-calibrate --run-id critic-dev-20 --labels docs\experiments\critic-dev-labels.json --output configs\critic-dev-calibration.json --manual
+& .\.venv\Scripts\python.exe -m citerepair.cli run --mode benchmark --count 50 --methods UNCHANGED CECR MEGCR SCCR SCCR_CRITIC SCCR_CRITIC_EXPERIMENTAL --operating-mode citation+critic --critic-action remove --critic-calibration configs\critic-dev-calibration.json --manual --run-id critic-heldout-50 --reuse-answers-from benchmark-v7-50
+& .\.venv\Scripts\python.exe -m citerepair.cli report --run-id critic-heldout-50 --manual
+```
+
+If the held-out run is interrupted, repeat **its exact run command** with `--resume` appended. It should reuse all 50 verified v7 answers and recompute critic/evaluation stages. The calibration file digest is pinned in the new manifest; editing it requires another run ID. If adjudicated examples contain no positive or no negative candidate, calibration deliberately fails and removal remains blocked. Inspect supported-claim retention, deletion counts and answer completeness in dashboard diagnostics before interpreting any primary metric change. Launch the read-only dashboard with:
+
+```powershell
+& .\.venv\Scripts\streamlit.exe run dashboard.py
+```
+
 ## SCCR + Critic Removal: paired manual comparison
 
 The user-run `pilot-v5-10` completed 10/10. Its pooled independent-NLI proxies were 50% Faithfulness, 50% UCR, and Citation F1 of 55% unchanged, 56.41% SCR, 60% NCR and 65% CECR/MEGCR/SCCR. The 10-point SCCR difference is a pilot diagnostic; CECR/MEGCR/SCCR are tied. The [stored-evidence audit](../research/PILOT_V5_VERIFIER_AND_CRITIC_AUDIT.md) explains why low NLI entailment cannot safely trigger claim deletion. No new pilot was run during implementation.

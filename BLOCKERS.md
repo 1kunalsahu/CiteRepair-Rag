@@ -1,5 +1,9 @@
 # Blockers and limitations
 
+- `benchmark-v6-50` is permanently partial at 46/50 under its original source/config hashes; a corrected 50-question run requires the user's manual initiation under a new ID. No corrected full results exist yet.
+- Experimental critic removal has no disjoint human-adjudicated development calibration. The flag-only development run, two-reviewer adjudication and manual held-out evaluation remain required. Zero observed development false removals would not establish population safety.
+- Multi-source evidence selection is conservative and confined to the five-document retrieved pool. If complete relevant evidence cannot fit 512 tokens, verification defers; no silent CPU/off-device fallback or evidence truncation is authorized.
+
 - Pilot-v5 has 26 claims with 5 repair-supported/evaluator-rejected, 2 repair-rejected/evaluator-supported and 1 repair-conflicting/evaluator-supported disagreements. Virginia's explicit 34-state-park evidence is in selected spans, but both NLI models reject the full claim wording. Stored probabilities cannot isolate the cause; human labels are needed. Do not use low entailment alone to remove those claims.
 - The conservative critic found zero automatic removal candidates in a read-only pass over pilot-v5. A manually initiated paired run may leave SCCR and SCCR + Critic Removal tied; do not relax thresholds post hoc or claim removal effectiveness. The operational `confirmed_lack_of_support` gate is not ground truth and still requires human adjudication.
 

@@ -29,6 +29,7 @@ def main():
     sub.add_parser('validate')
     runner = sub.add_parser('run')
     runner.add_argument('--mode', choices=['smoke', 'pilot', 'benchmark'], default='smoke')
+    runner.add_argument('--start', type=int, default=0, help='Zero-based dataset offset; manual development/evaluation split')
     runner.add_argument('--dataset', choices=['asqa', 'eli5'], default='asqa')
     group = runner.add_mutually_exclusive_group()
     group.add_argument('--count', type=int, default=1)
@@ -36,6 +37,7 @@ def main():
     runner.add_argument('--methods', nargs='+', choices=METHODS + BASELINES, default=CORE_METHODS)
     runner.add_argument('--operating-mode', choices=['citation-only', 'citation+critic'], default='citation-only')
     runner.add_argument('--critic-action', choices=['flag', 'remove'], default=None)
+    runner.add_argument('--critic-calibration', type=Path, default=None)
     runner.add_argument('--manual', action='store_true')
     runner.add_argument('--run-id', default='smoke')
     runner.add_argument('--resume', action='store_true')
@@ -51,6 +53,15 @@ def main():
     cal.add_argument('--input', type=Path, required=True)
     cal.add_argument('--output', type=Path, default=ROOT / 'configs' / 'calibration.json')
     cal.add_argument('--manual', action='store_true', required=True)
+    critic_cal = sub.add_parser('critic-calibrate')
+    critic_cal.add_argument('--run-id', required=True)
+    critic_cal.add_argument('--labels', type=Path, required=True)
+    critic_cal.add_argument('--output', type=Path, required=True)
+    critic_cal.add_argument('--manual', action='store_true', required=True)
+    critic_export = sub.add_parser('critic-export-dev')
+    critic_export.add_argument('--run-id', required=True)
+    critic_export.add_argument('--output', type=Path, required=True)
+    critic_export.add_argument('--manual', action='store_true', required=True)
     cor = sub.add_parser('corrupt')
     cor.add_argument('--input', type=Path, required=True)
     cor.add_argument('--output', type=Path, required=True)
@@ -109,8 +120,10 @@ def main():
         cfg['retrieval_mode'] = args.retrieval_mode
         if args.critic_action:
             cfg['critic_action'] = args.critic_action
+        if args.critic_calibration:
+            cfg['critic_calibration'] = str(args.critic_calibration.resolve())
         print(run(cfg, args.dataset, None if args.all else args.count, args.methods, args.operating_mode,
-                  args.mode, args.manual, args.run_id, args.resume, args.reuse_answers_from))
+                  args.mode, args.manual, args.run_id, args.resume, args.reuse_answers_from, args.start))
     else:
         from . import analysis
         if args.command == 'statistics':
@@ -132,6 +145,12 @@ def main():
                 print(human.risk_coverage(args.adjudicated, args.private_key, args.output))
         elif args.command == 'calibrate':
             analysis.calibrate(args.input, args.output)
+        elif args.command == 'critic-calibrate':
+            from .critic_experimental import calibrate_from_development
+            print(calibrate_from_development(args.run_id, args.labels, args.output))
+        elif args.command == 'critic-export-dev':
+            from .critic_experimental import export_development_labels
+            print(export_development_labels(args.run_id, args.output))
         elif args.command == 'corrupt':
             analysis.corrupt(args.input, args.output, cfg['seed'])
         elif args.command == 'ragtruth':

@@ -32,5 +32,6 @@
   "calibration": null,
   "ablation": "none",
   "retrieval_mode": "hybrid",
-  "critic_action": "flag"
+  "critic_action": "flag",
+  "critic_calibration": null
 }

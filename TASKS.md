@@ -1,5 +1,11 @@
 # Tasks
 
+- [x] Diagnose four benchmark-v6 failures from immutable checkpoint, logs, cached claims and stored answers.
+- [x] Fix sentence-leading citation insertion without weakening exact preservation; select complete tokenizer-counted multi-source NLI spans and defer incomplete evidence.
+- [x] Add separate experimental critic, targeted evidence recovery, human-development threshold workflow, answer-completeness gates and dashboard diagnostics.
+- [ ] User manually runs `benchmark-v7-50` with 46 verified historical answers and explicit regeneration of four, then reviews 50/50 coverage and primary pooled metrics.
+- [ ] User manually obtains disjoint development data and adjudicated labels, calibrates the experimental critic, and runs held-out paired comparison; no effectiveness claim before this.
+
 - [x] Audit stored pilot-v5 repair/independent verifier disagreements and Virginia evidence without new inference.
 - [x] Add conservative SCCR + Critic Removal arm paired with citation-only SCCR, explicit evidence states, lexical support veto, corroborated-conflict and answer-completeness gates.
 - [ ] User manually initiates `pilot-v6-critic-paired` and reviews complete paired outputs, independent supported-claim retention and human labels before any removal-effectiveness claim.

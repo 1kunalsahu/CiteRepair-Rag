@@ -7,6 +7,7 @@ from .models import Ollama, HuggingFace
 from .retrieval import retrieve
 from .repair import build_features, select, verify_joint_selection
 from .critic import apply_safeguards
+from .critic_experimental import apply_experimental
 from .evaluation import evaluate
 from .factual import nli_premise
 from .storage import Cache, digest, ROOT, read_json
@@ -116,16 +117,18 @@ def run_question(row, cfg, methods, mode, provenance, answer_record=None):
     outputs = {}
     for method in methods:
         method_start = time.perf_counter()
-        decisions = llm_decisions if method == 'LLM_SELECT_INSPIRED' else [select('SCCR' if method == 'SCCR_CRITIC' else method, claim, edge, cfg) for claim, edge in zip(claims, features, strict=True)]
-        if method in ('MEGCR', 'SCCR', 'SCCR_FULL', 'SCCR_LITE', 'SCCR_CRITIC'):
+        decisions = llm_decisions if method == 'LLM_SELECT_INSPIRED' else [select('SCCR' if method in ('SCCR_CRITIC', 'SCCR_CRITIC_EXPERIMENTAL') else method, claim, edge, cfg) for claim, edge in zip(claims, features, strict=True)]
+        if method in ('MEGCR', 'SCCR', 'SCCR_FULL', 'SCCR_LITE', 'SCCR_CRITIC', 'SCCR_CRITIC_EXPERIMENTAL'):
             decisions = [verify_joint_selection(decision, claim, docs, hf, cfg)
                          for decision, claim in zip(decisions, claims, strict=True)]
-        paired = 'SCCR_CRITIC' in methods
+        paired = 'SCCR_CRITIC' in methods or 'SCCR_CRITIC_EXPERIMENTAL' in methods
         critic = ((mode == 'citation+critic' and cfg['ablation'] != 'no_hallucination'
-                   and (method == 'SCCR_CRITIC' or not paired)) or method == 'CRITIC_DELETE_INSPIRED')
+                   and (method in ('SCCR_CRITIC', 'SCCR_CRITIC_EXPERIMENTAL') or not paired)) or method == 'CRITIC_DELETE_INSPIRED')
         critic_action = 'remove' if method == 'CRITIC_DELETE_INSPIRED' else cfg['critic_action']
         if critic:
-            decisions = apply_safeguards(claims, decisions, features, docs, cfg)
+            decisions = (apply_experimental(claims, decisions, features, docs, hf, cfg)
+                         if method == 'SCCR_CRITIC_EXPERIMENTAL' else
+                         apply_safeguards(claims, decisions, features, docs, cfg))
         final = render(initial['answer'], claims, decisions, critic, critic_action)
         metrics = evaluate(initial['answer'], final, claims, decisions, docs, independent, cfg,
                            row.get('qa_pairs'), critic and critic_action == 'remove',

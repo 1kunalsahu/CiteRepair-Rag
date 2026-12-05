@@ -25,7 +25,7 @@ def reusable_answers(source_run_id, provenance, root=ROOT):
     if any(old[key] != provenance[key] for key in fields):
         raise ValueError('Answer reuse requires identical data, model and question IDs')
     def generation_config(config):
-        return {key: value for key, value in config.items() if key != 'critic_action'}
+        return {key: value for key, value in config.items() if key not in ('critic_action', 'critic_calibration')}
     if generation_config(old['config']) != generation_config(provenance['config']):
         raise ValueError('Answer reuse requires identical generation and retrieval configuration')
     records = {}
@@ -97,26 +97,47 @@ def reserve_smoke(rows, dataset_sha, root=ROOT):
         write_json(ledger, data)
 
 
-def run(cfg, dataset='asqa', count=1, methods=None, operating_mode='citation-only', run_mode='smoke', manual=False, run_id='smoke', resume=False, reuse_answers_from=None):
+def run(cfg, dataset='asqa', count=1, methods=None, operating_mode='citation-only', run_mode='smoke', manual=False, run_id='smoke', resume=False, reuse_answers_from=None, start=0):
     methods = list(dict.fromkeys(['UNCHANGED'] + (methods or CORE_METHODS)))
     if 'SCCR_CRITIC' in methods and (run_mode == 'smoke' or not manual or operating_mode != 'citation+critic'
                                      or cfg['critic_action'] != 'remove' or 'SCCR' not in methods):
         raise ValueError('SCCR_CRITIC requires a manual non-smoke citation+critic removal run paired with SCCR')
+    if 'SCCR_CRITIC_EXPERIMENTAL' in methods and (run_mode == 'smoke' or not manual or
+                                                  operating_mode != 'citation+critic' or 'SCCR' not in methods):
+        raise ValueError('Experimental critic requires a manual non-smoke paired citation+critic run')
+    if ('SCCR_CRITIC_EXPERIMENTAL' in methods and cfg['critic_action'] == 'remove' and
+            not cfg.get('critic_calibration')):
+        raise ValueError('Experimental critic removal requires development calibration before generation')
     enforce(run_mode, dataset, count, manual, methods, cfg)
+    if start < 0 or (run_mode == 'smoke' and start != 0):
+        raise ValueError('Start must be nonnegative; smoke selection starts at the reserved prefix')
     if reuse_answers_from and (run_mode == 'smoke' or not manual or reuse_answers_from == run_id):
         raise ValueError('Historical answer reuse requires a distinct, manually initiated non-smoke run')
     if not run_id or any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_' for c in run_id):
         raise ValueError('Run ID must contain only letters, digits, hyphen and underscore')
     rows = load(dataset)
     if count is not None:
-        if count < 1 or count > len(rows):
+        if count < 1 or start + count > len(rows):
             raise ValueError('Question count out of range')
-        rows = rows[:count]
+        rows = rows[start:start + count]
+    else:
+        rows = rows[start:]
+        if not rows:
+            raise ValueError('No questions selected')
     sha = file_digest(ROOT / 'data' / (dataset + '.json'))
     if cfg.get('calibration'):
         calibrated_ids = set(read_json(cfg['calibration'])['question_ids'])
         if calibrated_ids.intersection(r['id'] for r in rows):
             raise ValueError('Calibration and evaluation question IDs overlap')
+    if cfg.get('critic_calibration'):
+        critic_calibration = read_json(cfg['critic_calibration'])
+        if (critic_calibration.get('version') != 1 or
+                critic_calibration.get('human_adjudicated') is not True or
+                not 0 <= critic_calibration.get('risk_threshold', -1) <= 1.01):
+            raise ValueError('Invalid human-adjudicated critic calibration')
+        calibrated_ids = set(critic_calibration['development_question_ids'])
+        if calibrated_ids.intersection(r['id'] for r in rows):
+            raise ValueError('Critic development and evaluation question IDs overlap')
     if run_mode == 'smoke':
         reserve_smoke(rows, sha)
     directory = ROOT / 'results' / run_id
@@ -127,14 +148,17 @@ def run(cfg, dataset='asqa', count=1, methods=None, operating_mode='citation-onl
         model = next((m for m in tags if m['name'] == cfg['primary_model']), None)
         if not model:
             raise ValueError('Required Ollama model not downloaded')
-        provenance = {'config': cfg, 'dataset': dataset, 'dataset_sha256': sha, 'model_digest': model['digest'], 'hf_models': read_json(ROOT / 'models' / 'manifest.json'), 'source_sha256': code_digest(), 'methods': methods, 'operating_mode': operating_mode, 'run_mode': run_mode, 'question_ids': [r['id'] for r in rows], 'answer_reuse_source': reuse_answers_from}
+        provenance = {'config': cfg, 'dataset': dataset, 'dataset_sha256': sha, 'model_digest': model['digest'], 'hf_models': read_json(ROOT / 'models' / 'manifest.json'), 'source_sha256': code_digest(), 'methods': methods, 'operating_mode': operating_mode, 'run_mode': run_mode, 'question_ids': [r['id'] for r in rows], 'answer_reuse_source': reuse_answers_from,
+                      'critic_calibration_sha256': file_digest(cfg['critic_calibration']) if cfg.get('critic_calibration') else None}
         answer_records = reusable_answers(reuse_answers_from, provenance, ROOT) if reuse_answers_from else {}
         if reuse_answers_from:
             missing = set(provenance['question_ids']) - set(answer_records)
-            if missing:
-                raise ValueError(f'Explicit answer reuse missing verified responses for: {sorted(missing)}')
             provenance['answer_reuse_log_sha256'] = {key: answer_records[key]['log_sha256']
-                                                     for key in provenance['question_ids']}
+                                                     for key in provenance['question_ids'] if key in answer_records}
+            # Missing records are regenerated and remain explicit in provenance.
+            # Failed historical questions have no checkpoint-bound answer events;
+            # searching unbound logs would not establish safe reuse.
+            provenance['answer_regeneration_ids'] = sorted(missing)
         state_path = directory / 'checkpoint.json'
         identity = digest(provenance)
         if state_path.exists():

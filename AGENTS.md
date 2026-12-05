@@ -1,5 +1,9 @@
 # CiteRepair-RAG permanent execution policy
 
+## Benchmark-v6 reliability amendment (5 December 2026)
+
+Keep `benchmark-v6-50` immutable and partial (46/50). A source/config change requires a fresh run ID. Only checkpoint-bound, hash-verified answer logs may be reused; missing failed-question answers must be explicitly regenerated and recorded. Preserve byte-exact citation-stripped claim text. Multi-source NLI must use complete tokenizer-counted evidence windows, record offsets/coverage and defer when essential evidence would be omitted; never silently truncate a claim. `SCCR_CRITIC_EXPERIMENTAL` is a separate manual research arm requiring disjoint human-adjudicated development calibration before removal. Do not tune it on benchmark scores or substitute the independent evaluator for truth. See [benchmark-v6 audit](docs/research/BENCHMARK_V6_RELIABILITY_AND_CRITIC_AUDIT.md).
+
 ## Pilot-v5 critic amendment (5 December 2026)
 
 The primary proposed framework is SCCR + Critic Removal (`SCCR_CRITIC`); citation-only `SCCR` is its paired comparator over the same generated answer and evidence pool. Low repair-NLI entailment or an `unsupported` flag alone cannot delete a claim. Separate insufficient evidence, contradictory evidence, uncertainty and the stringent operational confirmed-lack-of-support gate; preserve uncertain claims. Keep the independent evaluator out of critic decisions, but report independent supported-claim retention and answer completeness. Human validation remains necessary before effectiveness claims. Do not run a new pilot automatically. See [pilot-v5 verifier audit](docs/research/PILOT_V5_VERIFIER_AND_CRITIC_AUDIT.md).

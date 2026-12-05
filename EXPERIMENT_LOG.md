@@ -1,5 +1,9 @@
 # Experiment and validation log
 
+## 2026-12-05 benchmark-v6 read-only diagnosis and synthetic validation
+
+Inspected stored 46/50 partial benchmark and four failed inference logs. Claim-preservation failures reproduced from both stored answers by synthetic citation insertion; corrected renderer preserves citation-stripped bytes. Full multi-source DeBERTa pairs in two failed answers measured 740 and 520 tokens; complete selected windows measured 248 and 113 tokens with claim-term coverage. Repair critic categories across 114 stored claims: 61 supported, 31 insufficient, 21 uncertain, one contradictory, zero removed. CECR/MEGCR and SCCR citations differed on 13 claims. Read-only answer provenance verified 46 reusable logs; exactly four failed IDs require new-run regeneration. Synthetic suite: **101 passed, 0 failed**. Streamlit stored-run test harness: **0 exceptions**. No new ASQA inference, pilot, benchmark, ablation or cross-model run was executed.
+
 ## 2026-12-05 stored pilot-v5 verifier audit
 
 Read-only pilot-v5 checkpoint: complete 10/10. Pooled independent-NLI proxy Faithfulness/UCR 50%/50%; Citation F1 55% unchanged, 56.41% SCR, 60% NCR, 65% CECR/MEGCR/SCCR. Across 26 claims, repair/evaluator support pairs were 10 both supported, 8 neither supported, 5 repair-only, 2 evaluator-only and 1 repair-conflicting/evaluator-supported. Virginia documents 1 and 2 explicitly contain the 34-state-park sentence within title-aware selected spans. All ten answer logs passed strict read-only reuse verification for a paired critic run. The new critic rules classified 15 supported, 6 insufficient, 5 uncertain and zero automatic removal candidates on stored outputs; paired rendering produced no answer differences. Synthetic suite: 93 passed, 0 failed. Streamlit test harness: three primary cards, pooled caption, zero exceptions. No pilot, benchmark or model inference was executed by the agent.

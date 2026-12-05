@@ -40,7 +40,8 @@ def write_primary(directory: Path, records, provenance):
     rows, denominators = aggregate(records)
     labels = {'UNCHANGED': 'Original RAG (UNCHANGED)',
               'SCCR_LITE': 'SCCR-Lite', 'SCCR_FULL': 'SCCR-Full',
-              'SCCR_CRITIC': 'SCCR + Critic Removal'}
+              'SCCR_CRITIC': 'SCCR + Critic Removal',
+              'SCCR_CRITIC_EXPERIMENTAL': 'SCCR + Experimental Critic'}
     if (provenance.get('operating_mode') == 'citation+critic' and
             provenance.get('critic_action') == 'remove' and
             'SCCR_CRITIC' not in provenance.get('methods', ())):
