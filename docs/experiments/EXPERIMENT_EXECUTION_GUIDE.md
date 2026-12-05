@@ -1,5 +1,33 @@
 # Manual experiment execution guide
 
+## SCCR + Critic Removal: paired manual comparison
+
+The user-run `pilot-v5-10` completed 10/10. Its pooled independent-NLI proxies were 50% Faithfulness, 50% UCR, and Citation F1 of 55% unchanged, 56.41% SCR, 60% NCR and 65% CECR/MEGCR/SCCR. The 10-point SCCR difference is a pilot diagnostic; CECR/MEGCR/SCCR are tied. The [stored-evidence audit](../research/PILOT_V5_VERIFIER_AND_CRITIC_AUDIT.md) explains why low NLI entailment cannot safely trigger claim deletion. No new pilot was run during implementation.
+
+From the project directory in PowerShell, initialize CUDA and ensure the dedicated CUDA Ollama server is already running (start it once with `& .\scripts\Start-OllamaCuda.ps1` if needed). Then **manually** launch the paired ten-question comparison:
+
+```powershell
+. .\scripts\Initialize-Gpu.ps1
+& .\.venv\Scripts\python.exe -m citerepair.cli run --mode pilot --count 10 --methods UNCHANGED SCR NCR CECR MEGCR SCCR SCCR_CRITIC --operating-mode citation+critic --critic-action remove --manual --run-id pilot-v6-critic-paired --reuse-answers-from pilot-v5-10
+```
+
+`SCCR` remains citation-only; `SCCR_CRITIC` applies the same SCCR citation decisions plus the conservative removal gate. Other listed methods remain citation-only. The run reuses all ten hash-verified pilot-v5 answers only if the full prompt and retrieval match; extraction, feature verification, critic decisions and independent evaluation are recomputed. The two arms have identical answer/evidence inputs. It writes `results/pilot-v6-critic-paired/manifest.json`, `checkpoint.json`, per-question traces and logs. Runtime and VRAM depend on model loading; allow roughly the prior ten-question GPU run's time and up to the 6 GB device budget. This is an estimate, not measured v6 performance.
+
+To resume interrupted or failed questions with the same source/config identity:
+
+```powershell
+& .\.venv\Scripts\python.exe -m citerepair.cli run --mode pilot --count 10 --methods UNCHANGED SCR NCR CECR MEGCR SCCR SCCR_CRITIC --operating-mode citation+critic --critic-action remove --manual --run-id pilot-v6-critic-paired --reuse-answers-from pilot-v5-10 --resume
+```
+
+After the checkpoint reports `complete` with 10/10 coverage, generate the pooled three-metric report:
+
+```powershell
+& .\.venv\Scripts\python.exe -m citerepair.cli report --run-id pilot-v6-critic-paired --manual
+& .\.venv\Scripts\python.exe -m streamlit run .\dashboard.py
+```
+
+The report writes `primary_metrics.csv`/`.json` and figures under the new run only. Review the stored `critic` verdicts, `critic_removed` IDs, supported-claim-retention diagnostics and answer completeness before interpreting any change in Faithfulness/UCR. Human annotation export remains restricted to completed manually initiated **benchmark** runs; the pilot requires manual trace review and cannot establish removal effectiveness. A zero-removal result is valid and must be reported as such. No setup script or dashboard startup launches this experiment.
+
 ## Citation-boundary correction: next manual pilot
 
 The user-run `pilot-v4-10` completed 10/10. Its primary figures are **pooled** claim/citation-count NLI proxies, not question-level macro averages: Original RAG 57.69% Faithfulness, 42.31% UCR, 61.90% Citation F1; SCR 63.41%, NCR 68.29%, CECR 71.43%, MEGCR 73.17%, SCCR 73.17% Citation F1. These are historical pre-correction outputs. Sentence-leading `[3]`/`[4]` citations were attached backward in one question, so the citation improvements must not be interpreted as validated effects. The Virginia answer also exposed malformed citation-conjunction rendering and atomic omission of management departments. Historical files remain unchanged.
@@ -155,13 +183,13 @@ The LLM selector adds one local Qwen request per extracted claim, so reserve mat
 & .\.venv\Scripts\python.exe -m citerepair.cli run --mode benchmark --count 50 --methods SCCR --operating-mode citation+critic --manual --run-id sccr-critic-50
 ```
 
-To remove rather than flag unsupported sentences, copy configs/default.json to configs/critic-remove.json and set `critic_action` to `remove`:
+For a paired comparison on the same answer and evidence, explicitly request `SCCR_CRITIC` alongside citation-only `SCCR` and set removal on the command line:
 
 ```powershell
-& .\.venv\Scripts\python.exe -m citerepair.cli --config .\configs\critic-remove.json run --mode benchmark --count 50 --methods SCCR --operating-mode citation+critic --manual --run-id sccr-remove-50
+& .\.venv\Scripts\python.exe -m citerepair.cli run --mode benchmark --count 50 --methods SCCR SCCR_CRITIC --operating-mode citation+critic --critic-action remove --manual --run-id sccr-paired-50
 ```
 
-Removal is sentence-level and conservative about implementation semantics, not a guarantee that NLI judgments are correct. A mixed supported/unsupported sentence can be removed as a whole; inspect supported-claim retention. Exact whole-answer text preservation is expected to fall in removal mode.
+`SCCR_CRITIC` uses the conservative removal gate, while `SCCR` remains citation-only in this paired run. A single-method citation+critic run still supports legacy flag/remove behavior, but it is less useful for paired comparison. Removal is sentence-level and requires explicit corroborated contradiction plus answer-completeness safeguards; this is not a guarantee of truth. Inspect independent supported-claim retention and require human validation before an effectiveness claim. Exact whole-answer text preservation is expected to fall when a claim is removed.
 
 ## 5. Ablations and calibration
 

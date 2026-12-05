@@ -122,7 +122,11 @@ def test_answer_reuse_checks_source_hash_and_config(tmp_path):
     reused = experiments.reusable_answers('old', current, tmp_path)
     assert reused['q1']['answer'] == 'Answer [1].'
     assert reused['q1']['log_sha256'] == file_digest(log)
-    with pytest.raises(ValueError, match='identical data'):
+    paired = {**current, 'methods': ['UNCHANGED', 'SCCR', 'SCCR_CRITIC'],
+              'operating_mode': 'citation+critic',
+              'config': {**config(), 'critic_action': 'remove'}}
+    assert experiments.reusable_answers('old', paired, tmp_path)['q1']['answer'] == 'Answer [1].'
+    with pytest.raises(ValueError, match='identical generation and retrieval'):
         experiments.reusable_answers('old', {**current, 'config': {**config(), 'context': 8192}}, tmp_path)
     write_json(question, {**result, 'id': 'tampered'})
     with pytest.raises(ValueError, match='hash changed'):

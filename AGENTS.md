@@ -1,5 +1,9 @@
 # CiteRepair-RAG permanent execution policy
 
+## Pilot-v5 critic amendment (5 December 2026)
+
+The primary proposed framework is SCCR + Critic Removal (`SCCR_CRITIC`); citation-only `SCCR` is its paired comparator over the same generated answer and evidence pool. Low repair-NLI entailment or an `unsupported` flag alone cannot delete a claim. Separate insufficient evidence, contradictory evidence, uncertainty and the stringent operational confirmed-lack-of-support gate; preserve uncertain claims. Keep the independent evaluator out of critic decisions, but report independent supported-claim retention and answer completeness. Human validation remains necessary before effectiveness claims. Do not run a new pilot automatically. See [pilot-v5 verifier audit](docs/research/PILOT_V5_VERIFIER_AND_CRITIC_AUDIT.md).
+
 ## Primary evaluation amendment (5 December 2026)
 
 Primary research results contain only Faithfulness, Unsupported-Claim Rate and Citation F1. Score claim support independently of citation assignment using title-aware selected evidence and a pinned evaluator separate from repair weights. Preserve mutually exclusive support labels, explicit denominators, null undefined rates, raw probabilities and evaluator provenance. Citation-only repair or critic flags cannot improve Faithfulness/UCR for unchanged claims and evidence; critic removal requires supported-claim-retention and empty-answer safeguards. Never present local NLI proxies as official ALCE or human scores. Preserve historical outputs; use versioned reevaluations. See [metric definitions](docs/research/EVALUATION_METRICS.md) and [validation report](docs/research/EVALUATOR_VALIDATION_REPORT.md).

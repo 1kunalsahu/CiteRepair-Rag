@@ -35,6 +35,7 @@ def main():
     group.add_argument('--all', action='store_true')
     runner.add_argument('--methods', nargs='+', choices=METHODS + BASELINES, default=CORE_METHODS)
     runner.add_argument('--operating-mode', choices=['citation-only', 'citation+critic'], default='citation-only')
+    runner.add_argument('--critic-action', choices=['flag', 'remove'], default=None)
     runner.add_argument('--manual', action='store_true')
     runner.add_argument('--run-id', default='smoke')
     runner.add_argument('--resume', action='store_true')
@@ -106,6 +107,8 @@ def main():
             cfg['primary_model'] = cfg['secondary_model']
         cfg['ablation'] = args.ablation
         cfg['retrieval_mode'] = args.retrieval_mode
+        if args.critic_action:
+            cfg['critic_action'] = args.critic_action
         print(run(cfg, args.dataset, None if args.all else args.count, args.methods, args.operating_mode,
                   args.mode, args.manual, args.run_id, args.resume, args.reuse_answers_from))
     else:

@@ -83,8 +83,9 @@ else:
     if primary:
         rows = primary['metrics']
         method_names = [row['method'] for row in rows]
+        proposed = 'SCCR + Critic Removal' if 'SCCR + Critic Removal' in method_names else 'SCCR'
         method = st.selectbox('Proposed or comparison method', method_names,
-                              index=method_names.index('SCCR') if 'SCCR' in method_names else 0)
+                              index=method_names.index(proposed) if proposed in method_names else 0)
         selected = next(row for row in rows if row['method'] == method)
         raw_method = primary.get('method_ids', {}).get(method, method)
         labels = [('Faithfulness', 'faithfulness'), ('Unsupported-Claim Rate', 'unsupported_claim_rate'),

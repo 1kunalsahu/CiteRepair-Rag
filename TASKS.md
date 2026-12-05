@@ -1,5 +1,9 @@
 # Tasks
 
+- [x] Audit stored pilot-v5 repair/independent verifier disagreements and Virginia evidence without new inference.
+- [x] Add conservative SCCR + Critic Removal arm paired with citation-only SCCR, explicit evidence states, lexical support veto, corroborated-conflict and answer-completeness gates.
+- [ ] User manually initiates `pilot-v6-critic-paired` and reviews complete paired outputs, independent supported-claim retention and human labels before any removal-effectiveness claim.
+
 - [x] Audit the completed pilot-v4-10 output and correct forward ownership of sentence-leading citations, citation-group grammar, and omitted atomic factual qualifiers with synthetic regressions.
 - [x] Label pooled primary aggregation explicitly in new reports and dashboard displays without adding macro averages to primary results.
 - [ ] User manually runs a fresh pilot-v5-10 with hash-verified answer reuse from pilot-v4-10; inspect coverage and corrected pooled metrics before drawing research conclusions.

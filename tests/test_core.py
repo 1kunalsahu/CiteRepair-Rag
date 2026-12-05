@@ -73,7 +73,7 @@ def test_graph_needs_two_sources(edges, cfg):
 def test_critic_remove_preserves_other_claims():
     answer = 'Supported [1]. Unsupported [2].'
     claims = segment(answer)
-    decisions = [{'citations': [1], 'unsupported': False}, {'citations': [2], 'unsupported': True}]
+    decisions = [{'citations': [1], 'unsupported': False}, {'citations': [2], 'unsupported': True, 'remove_claim': True}]
     final = render(answer, claims, decisions, True, 'remove')
     assert 'Supported [1].' in final and 'Unsupported' not in final
     assert render(answer, claims, decisions, True, 'flag') == answer

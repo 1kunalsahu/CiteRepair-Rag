@@ -184,6 +184,7 @@ def process_run(command, run_id, cfg):
                        for result in results for method in manifest['methods']]
     primary_rows = write_primary(directory, primary_records, {
         'run_id': run_id, 'run_mode': manifest['run_mode'],
+        'operating_mode': manifest['operating_mode'], 'methods': manifest['methods'],
         'critic_action': manifest['config']['critic_action'],
         'evaluator_model': manifest['config']['evaluator_model'],
         'evaluator_revision': manifest['hf_models'][manifest['config']['evaluator_model']]['revision'],

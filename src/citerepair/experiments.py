@@ -18,10 +18,16 @@ def reusable_answers(source_run_id, provenance, root=ROOT):
     source = root / 'results' / source_run_id
     old = read_json(source / 'manifest.json')
     state = read_json(source / 'checkpoint.json')
-    fields = ('config', 'dataset', 'dataset_sha256', 'model_digest', 'hf_models',
-              'methods', 'operating_mode', 'run_mode', 'question_ids')
+    # Answer prompts do not depend on method, operating mode or critic action.
+    # Every reused prompt is compared byte-for-byte during run_question.
+    fields = ('dataset', 'dataset_sha256', 'model_digest', 'hf_models',
+              'run_mode', 'question_ids')
     if any(old[key] != provenance[key] for key in fields):
-        raise ValueError('Answer reuse requires identical data, model, config, methods and question IDs')
+        raise ValueError('Answer reuse requires identical data, model and question IDs')
+    def generation_config(config):
+        return {key: value for key, value in config.items() if key != 'critic_action'}
+    if generation_config(old['config']) != generation_config(provenance['config']):
+        raise ValueError('Answer reuse requires identical generation and retrieval configuration')
     records = {}
     for question_id in provenance['question_ids']:
         stored = None
@@ -93,6 +99,9 @@ def reserve_smoke(rows, dataset_sha, root=ROOT):
 
 def run(cfg, dataset='asqa', count=1, methods=None, operating_mode='citation-only', run_mode='smoke', manual=False, run_id='smoke', resume=False, reuse_answers_from=None):
     methods = list(dict.fromkeys(['UNCHANGED'] + (methods or CORE_METHODS)))
+    if 'SCCR_CRITIC' in methods and (run_mode == 'smoke' or not manual or operating_mode != 'citation+critic'
+                                     or cfg['critic_action'] != 'remove' or 'SCCR' not in methods):
+        raise ValueError('SCCR_CRITIC requires a manual non-smoke citation+critic removal run paired with SCCR')
     enforce(run_mode, dataset, count, manual, methods, cfg)
     if reuse_answers_from and (run_mode == 'smoke' or not manual or reuse_answers_from == run_id):
         raise ValueError('Historical answer reuse requires a distinct, manually initiated non-smoke run')

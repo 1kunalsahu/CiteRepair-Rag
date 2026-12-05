@@ -39,8 +39,11 @@ def write_primary(directory: Path, records, provenance):
     directory.mkdir(parents=True, exist_ok=True)
     rows, denominators = aggregate(records)
     labels = {'UNCHANGED': 'Original RAG (UNCHANGED)',
-              'SCCR_LITE': 'SCCR-Lite', 'SCCR_FULL': 'SCCR-Full'}
-    if provenance.get('critic_action') == 'remove':
+              'SCCR_LITE': 'SCCR-Lite', 'SCCR_FULL': 'SCCR-Full',
+              'SCCR_CRITIC': 'SCCR + Critic Removal'}
+    if (provenance.get('operating_mode') == 'citation+critic' and
+            provenance.get('critic_action') == 'remove' and
+            'SCCR_CRITIC' not in provenance.get('methods', ())):
         labels['SCCR'] = 'SCCR + Critic Removal'
     method_ids = {}
     for row in rows:

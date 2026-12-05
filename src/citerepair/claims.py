@@ -108,7 +108,7 @@ def segment(answer):
 def render(answer, claims, decisions, critic=False, action='flag'):
     edits = []
     for claim, decision in zip(claims, decisions, strict=True):
-        if critic and decision['unsupported'] and action == 'remove':
+        if critic and decision.get('remove_claim', False) and action == 'remove':
             edits.append((claim.start, claim.end, ''))
             continue
         if decision['citations'] == claim.citations:

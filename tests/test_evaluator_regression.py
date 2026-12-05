@@ -79,7 +79,7 @@ def test_flag_does_not_improve_faithfulness_but_removal_can():
     claims = segment('Paris is located in France [1]. London is located on Mars [2].')
     docs = [{'id': 1, 'text': 'Paris is located in France.'}, {'id': 2, 'text': 'London is located in England.'}]
     decisions = [{'citations': [1], 'unsupported': False, 'reason': 'test'},
-                 {'citations': [2], 'unsupported': True, 'reason': 'test'}]
+                 {'citations': [2], 'unsupported': True, 'remove_claim': True, 'reason': 'test'}]
     probs = [p(.99, 0), p(), p(), p()]
     flagged = evaluate('x', 'x', claims, decisions, docs, probs, CFG)
     removed = evaluate('x', 'Paris is located in France [1].', claims, decisions, docs, probs, CFG, removed=True)
@@ -90,7 +90,7 @@ def test_flag_does_not_improve_faithfulness_but_removal_can():
 
 def test_empty_answer_is_undefined_not_perfect():
     claim = segment('Paris is in France [1].')[0]
-    m = evaluate(claim.source, '', [claim], [{'citations': [1], 'unsupported': True, 'reason': 'test'}],
+    m = evaluate(claim.source, '', [claim], [{'citations': [1], 'unsupported': True, 'remove_claim': True, 'reason': 'test'}],
                  [{'id': 1, 'text': 'Paris is in France.'}], [p(.99, 0)], CFG, removed=True)
     assert m['faithfulness'] is None and m['unsupported_claim_rate'] is None
     assert m['citation_f1'] is None and m['supported_claim_retention'] == 0

@@ -52,7 +52,7 @@ def evaluate(answer, final, claims, decisions, docs, probabilities, cfg, qa_pair
             return bool(atom_probs) and all(any(p.get(i, {}).get('entailment', 0) >= cfg['entailment_threshold'] and p.get(i, {}).get('contradiction', 1) <= cfg['contradiction_threshold'] for i in ids if i in doc_ids) for p in atom_probs)
         has_support = valid(doc_ids)
         before = bool(claim.citations) and valid(claim.citations)
-        kept = not (removed and decision['unsupported'])
+        kept = not (removed and decision.get('remove_claim', False))
         after = kept and bool(decision['citations']) and valid(decision['citations'])
         conflicting = False
         if not has_support:

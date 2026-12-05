@@ -1,5 +1,8 @@
 # Blockers and limitations
 
+- Pilot-v5 has 26 claims with 5 repair-supported/evaluator-rejected, 2 repair-rejected/evaluator-supported and 1 repair-conflicting/evaluator-supported disagreements. Virginia's explicit 34-state-park evidence is in selected spans, but both NLI models reject the full claim wording. Stored probabilities cannot isolate the cause; human labels are needed. Do not use low entailment alone to remove those claims.
+- The conservative critic found zero automatic removal candidates in a read-only pass over pilot-v5. A manually initiated paired run may leave SCCR and SCCR + Critic Removal tied; do not relax thresholds post hoc or claim removal effectiveness. The operational `confirmed_lack_of_support` gate is not ground truth and still requires human adjudication.
+
 - The completed user-run `pilot-v4-10` is historical and contains a confirmed citation-boundary error. Its pooled primary metrics are preserved but method improvements require a fresh, manually initiated `pilot-v5-10` to reassess. All ten answer logs passed read-only reuse verification; source-hash integrity forbids resuming the old run under corrected code.
 - The stronger lexical omission guard flags seven of 26 stored pilot-v4 parent claims and conservatively falls back to each original sentence. It cannot establish semantic completeness or validate legitimate paraphrases without human annotation.
 

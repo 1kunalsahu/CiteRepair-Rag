@@ -1,5 +1,9 @@
 # Experiment and validation log
 
+## 2026-12-05 stored pilot-v5 verifier audit
+
+Read-only pilot-v5 checkpoint: complete 10/10. Pooled independent-NLI proxy Faithfulness/UCR 50%/50%; Citation F1 55% unchanged, 56.41% SCR, 60% NCR, 65% CECR/MEGCR/SCCR. Across 26 claims, repair/evaluator support pairs were 10 both supported, 8 neither supported, 5 repair-only, 2 evaluator-only and 1 repair-conflicting/evaluator-supported. Virginia documents 1 and 2 explicitly contain the 34-state-park sentence within title-aware selected spans. All ten answer logs passed strict read-only reuse verification for a paired critic run. The new critic rules classified 15 supported, 6 insufficient, 5 uncertain and zero automatic removal candidates on stored outputs; paired rendering produced no answer differences. Synthetic suite: 93 passed, 0 failed. Streamlit test harness: three primary cards, pooled caption, zero exceptions. No pilot, benchmark or model inference was executed by the agent.
+
 ## 2026-12-05 stored pilot-v4-10 citation audit
 
 Read-only inspection: checkpoint complete 10/10. Question `-4633355453516911545` had leading `[3]` and `[4]` attached backward; corrected segmentation yields `[1]`, `[3]`, `[4]`. Question `1650309494326541834` had historical SCCR text `according to evidence [2] and .`; corrected rendering produces `according to evidence [2].` from the stored draft and decisions. Its atomic extraction omitted the management departments. Seven of 26 historical parent claims fail the new content-coverage guard. All ten stored answer logs passed hash/provenance reuse validation; read-only rendering of all 60 stored method outputs raised no errors. Synthetic suite: 86 passed, 0 failed. Streamlit test harness displayed three primary cards and the pooled caption with zero exceptions. No new pilot, benchmark, ASQA inference or GPU model load was performed.

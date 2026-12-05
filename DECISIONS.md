@@ -1,5 +1,8 @@
 # Design decisions
 
+27. Treat repair-NLI low entailment as insufficient evidence, not hallucination. A numeric/phrase anchor in retrieved text vetoes removal without being counted as verified support. Only a single atomic claim with two distinct-source explicit factual conflicts and no support anchor can become an automatic removal candidate; keep at least one repair-supported claim and defer multiple removals. This operational gate is not a human truth label.
+28. `SCCR_CRITIC` uses SCCR citation decisions plus a separate removal gate. `SCCR` stays citation-only even in the paired critic run. Independent evaluator probabilities never enter critic inputs; use them only to measure retention afterward. Answer reuse may cross methods, operating mode and critic action because the full answer prompt is rechecked byte-for-byte; all generation/retrieval settings and historical hashes remain strict.
+
 25. Treat a citation after sentence punctuation followed by lower-case prose (for example `. [3] states`) as leading the next claim; trailing citation blocks stay with the preceding claim. Edit citation-only conjunctions as one group, preserving all factual wording and avoiding dangling `and`.
 26. Require source content-word coverage across atomic propositions. On omission, log a conservative whole-sentence fallback. This lexical guard does not assert semantic entailment. Primary results pool integer denominators; the dashboard labels that aggregation even for historical reports. Preserve pilot-v4 outputs and use a new source-hashed run ID for corrected evaluation.
 
