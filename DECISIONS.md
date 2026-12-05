@@ -1,5 +1,8 @@
 # Design decisions
 
+25. Treat a citation after sentence punctuation followed by lower-case prose (for example `. [3] states`) as leading the next claim; trailing citation blocks stay with the preceding claim. Edit citation-only conjunctions as one group, preserving all factual wording and avoiding dangling `and`.
+26. Require source content-word coverage across atomic propositions. On omission, log a conservative whole-sentence fallback. This lexical guard does not assert semantic entailment. Primary results pool integer denominators; the dashboard labels that aggregation even for historical reports. Preserve pilot-v4 outputs and use a new source-hashed run ID for corrected evaluation.
+
 23. Programmatic sentence segmentation owns parent claim IDs. Repeated known IDs in model output may be merged only within that parent; unknown/missing IDs or malformed structures trigger one correction attempt, then logged original-sentence fallback. Atomic text is analysis annotation; original answer and citation spans stay immutable.
 24. A new pilot may explicitly reuse old answer responses only with matching dataset/model/config/method IDs, verified checkpoint/log hashes and byte-identical full prompt/evidence. It recomputes extraction and downstream evaluation; historical question outputs are not transplanted. Partial metrics live only under `partial-inspection`, labeled with coverage, and cannot update paper results.
 

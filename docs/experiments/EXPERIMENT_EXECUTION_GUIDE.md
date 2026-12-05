@@ -1,5 +1,30 @@
 # Manual experiment execution guide
 
+## Citation-boundary correction: next manual pilot
+
+The user-run `pilot-v4-10` completed 10/10. Its primary figures are **pooled** claim/citation-count NLI proxies, not question-level macro averages: Original RAG 57.69% Faithfulness, 42.31% UCR, 61.90% Citation F1; SCR 63.41%, NCR 68.29%, CECR 71.43%, MEGCR 73.17%, SCCR 73.17% Citation F1. These are historical pre-correction outputs. Sentence-leading `[3]`/`[4]` citations were attached backward in one question, so the citation improvements must not be interpreted as validated effects. The Virginia answer also exposed malformed citation-conjunction rendering and atomic omission of management departments. Historical files remain unchanged.
+
+From the project directory, after initializing the NVIDIA-only shell and project Ollama server as described below, manually initiate a **new** run. All ten prior answer responses passed read-only hash/provenance reuse validation; the runner verifies each full answer prompt again before using it, then recomputes extraction, repair and evaluation under the corrected source. It will refuse a mismatch rather than regenerate or silently substitute an answer:
+
+```powershell
+& .\.venv\Scripts\python.exe -m citerepair.cli run --mode pilot --count 10 --methods UNCHANGED SCR NCR CECR MEGCR SCCR --operating-mode citation-only --manual --run-id pilot-v5-10 --reuse-answers-from pilot-v4-10
+```
+
+For interruption or explicit retry of failed questions, use the same identity:
+
+```powershell
+& .\.venv\Scripts\python.exe -m citerepair.cli run --mode pilot --count 10 --methods UNCHANGED SCR NCR CECR MEGCR SCCR --operating-mode citation-only --manual --run-id pilot-v5-10 --reuse-answers-from pilot-v4-10 --resume
+```
+
+Check `results/pilot-v5-10/checkpoint.json` for `complete` and 10/10 before reporting. Then run:
+
+```powershell
+& .\.venv\Scripts\python.exe -m citerepair.cli report --run-id pilot-v5-10 --manual
+& .\.venv\Scripts\python.exe -m streamlit run .\dashboard.py
+```
+
+The report writes three-metric pooled `primary_metrics.csv` and `primary_metrics.json` plus comparison figures under `results/pilot-v5-10/`; diagnostic counts remain separate. The dashboard reads stored reports and runs no benchmark on startup. The new pilot performs local GPU extraction, repair and independent evaluation for ten questions but reuses verified answers; allow roughly the previous pilot's per-question time plus model-loading overhead, with one heavyweight model at a time and up to roughly 6 GB VRAM. These are planning estimates, not measured v5 performance. No corrected pilot is automatically executed.
+
 ## Atomic extraction recovery after the partial pilot
 
 `pilot-v3-10` completed 9/10 questions and failed ID `1562758409663917015` because its structured extraction returned repeated parent IDs. The historical checkpoint and question outputs are preserved. Source changes prevent `--resume` on that run. See [the atomic extraction audit](../setup/ATOMIC_EXTRACTION_RELIABILITY_REPORT.md).

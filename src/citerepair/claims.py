@@ -1,12 +1,15 @@
-"""Citation edits preserve all non-citation characters, including whitespace."""
+"""Sentence-scoped citations and claim-preserving citation edits."""
 import re
 from dataclasses import dataclass, asdict
 
 CITATION = re.compile(r'\[\s*\d+(?:\s*[,;]\s*\d+)*\s*\]')
+_TOKEN = r'\[\s*\d+(?:\s*[,;]\s*\d+)*\s*\]'
+# A conjunction between two citation tokens is citation syntax, not claim text.
+CITATION_RUN = re.compile(_TOKEN + r'(?:[ \t]*(?:(?:,|;|and|&)\s*)?' + _TOKEN + r')+', re.I)
 
 
 def strip_citations(text):
-    return CITATION.sub('', text)
+    return CITATION.sub('', CITATION_RUN.sub('', text))
 
 
 def citation_ids(text):
@@ -40,6 +43,8 @@ def atom_issue(source, atoms):
     words = lambda text: set(re.findall(r"\b[^\W\d_]+\b", text.lower())) - function_words
     if not words(' '.join(atoms)) <= words(source):
         return 'new_content_word'
+    if not words(source) <= words(' '.join(atoms)):
+        return 'omitted_content_word'
     return None
 
 
@@ -60,12 +65,33 @@ class Claim:
 
 
 def segment(answer):
-    # Boundary after terminal punctuation and optional following citation blocks.
-    boundary = re.compile(r'[.!?](?:[ \t]*\[\s*\d+(?:\s*[,;]\s*\d+)*\s*\])*[ \t]*(?=\s|$)|\n+')
+    # A citation followed by lower-case prose starts the next sentence: ". [3] states".
+    # Citation blocks followed by a new sentence or end stay with the prior sentence.
     spans = []
     start = 0
-    for match in boundary.finditer(answer):
+    for match in re.finditer(r'[.!?]|\n+', answer):
         end = match.end()
+        if not match.group().startswith('\n') and not (end == len(answer) or answer[end].isspace()):
+            continue
+        if not match.group().startswith('\n'):
+            cursor = end
+            while cursor < len(answer) and answer[cursor] in ' \t':
+                cursor += 1
+            first_cite = CITATION.match(answer, cursor)
+            if first_cite:
+                citation_end = first_cite.end()
+                while True:
+                    next_cite = re.match(r'[ \t]*' + _TOKEN, answer[citation_end:])
+                    if not next_cite:
+                        break
+                    citation_end += next_cite.end()
+                after = answer[citation_end:]
+                if not re.match(r'[ \t]+[a-z]', after):
+                    end = citation_end
+            while end < len(answer) and answer[end] in ' \t':
+                end += 1
+        if end <= start:
+            continue
         if strip_citations(answer[start:end]).strip():
             spans.append((start, end))
         start = end
@@ -91,10 +117,13 @@ def render(answer, claims, decisions, critic=False, action='flag'):
         matches = list(CITATION.finditer(raw))
         replacement = ''.join(f'[{i}]' for i in decision['citations'])
         if matches:
-            first = matches[0].start()
-            # Delete only citation tokens, inserting at the first original citation.
-            cleaned = strip_citations(raw)
-            result = cleaned[:first] + replacement + cleaned[first:]
+            run = next((m for m in CITATION_RUN.finditer(raw) if m.start() == matches[0].start()), None)
+            if run and run.end() == matches[-1].end():
+                result = raw[:run.start()] + replacement + raw[run.end():]
+            else:
+                first = matches[0].start()
+                cleaned = strip_citations(raw)
+                result = cleaned[:first] + replacement + cleaned[first:]
         else:
             pos = len(raw.rstrip())
             result = raw[:pos] + replacement + raw[pos:]

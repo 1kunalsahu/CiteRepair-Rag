@@ -1,5 +1,8 @@
 # Blockers and limitations
 
+- The completed user-run `pilot-v4-10` is historical and contains a confirmed citation-boundary error. Its pooled primary metrics are preserved but method improvements require a fresh, manually initiated `pilot-v5-10` to reassess. All ten answer logs passed read-only reuse verification; source-hash integrity forbids resuming the old run under corrected code.
+- The stronger lexical omission guard flags seven of 26 stored pilot-v4 parent claims and conservatively falls back to each original sentence. It cannot establish semantic completeness or validate legitimate paraphrases without human annotation.
+
 - `pilot-v3-10` remains partial at 9/10; its source/config identity cannot be bypassed for resume. New extraction behavior and full-run metrics await the user's manual `pilot-v4-10`. The existing nine question outputs are preserved and usable only for explicitly labeled partial inspection; answer logs can be reused with strict matching. See [atomic audit](docs/setup/ATOMIC_EXTRACTION_RELIABILITY_REPORT.md).
 
 - The installed Qwen3-4B/Ollama template emits reasoning despite `think=false` and `/no_think`; this consumed the historical 768-token output cap. Fixed larger budgets and one retry are implemented, but a fresh pilot must be manually run to establish actual success and speed. See [generation report](docs/setup/GENERATION_RELIABILITY_REPORT.md).

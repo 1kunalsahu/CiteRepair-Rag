@@ -1,0 +1,13 @@
+# Pilot-v4 citation and atomic-extraction audit
+
+The manually executed `pilot-v4-10` checkpoint is complete (10/10). Its primary metrics are pooled over integer claim/citation counts, not averages of ten question scores. They use the independent NLI proxy, not official ALCE or human labels. The historical result files were not modified.
+
+Read-only inspection confirmed that question `-4633355453516911545` had three source sentences, but the old parser assigned the second sentence's leading `[3]` to the first and the third sentence's leading `[4]` to the second. The corrected parser assigns citation sets `[1]`, `[3]`, `[4]`. This can change repair decisions and Citation F1; the historical method deltas cannot be treated as corrected research findings.
+
+For question `1650309494326541834`, the stored SCCR answer contained `according to evidence [2] and .`. The old renderer removed citation tokens separately and left the citation-only conjunction. The corrected renderer edits the full `[1] and [2]` citation group and produces `according to evidence [2].`, while retaining the factual text. Consecutive and trailing citation forms have synthetic regression coverage.
+
+The stored Virginia atom omitted `managed by the Department of Conservation and Recreation and the Department of Forestry`. A read-only audit of all 26 stored parent claims found seven atoms that fail the strengthened content-coverage guard, including this one. The new validator falls back to the source sentence for these cases and records `omitted_content_word_sentence_fallback`; it does not create replacement facts. Lexical coverage is conservative and may reject legitimate paraphrases. It does not prove that an atom with matching words is semantically faithful.
+
+The same ten stored answer logs passed strict read-only answer-reuse validation. A new manually initiated `pilot-v5-10 --reuse-answers-from pilot-v4-10` is required because the source hash changed. The new run must recompute downstream artifacts and all primary metrics. The old 57.69% Faithfulness, 42.31% UCR and Citation F1 values (61.90% original, 63.41% SCR, 68.29% NCR, 71.43% CECR, 73.17% MEGCR/SCCR) remain labeled historical and potentially biased. No new pilot or benchmark was executed during this audit.
+
+Synthetic unit/integration tests: 86 passed, 0 failed. Read-only rendering of all 60 stored method outputs with their stored decisions raised no claim-preservation errors. Streamlit's read-only test harness displayed pilot-v4 with three primary cards, the pooled-aggregation caption and zero exceptions. The underlying evaluator thresholds and methodology decision logic were unchanged.

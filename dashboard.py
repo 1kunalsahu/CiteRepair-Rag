@@ -92,7 +92,8 @@ else:
         for column, (label, key) in zip(st.columns(3), labels, strict=True):
             value = selected[key]
             column.metric(label, 'N/A' if value is None else f'{value * 100:.1f}%', border=True)
-        st.caption(primary['scope'])
+        st.caption('Aggregation: pooled claim and citation counts across stored questions; not question-level macro averages. '
+                   + primary['scope'])
         original_name = 'Original RAG (UNCHANGED)'
         if original_name in method_names:
             unchanged = next(row for row in rows if row['method'] == original_name)

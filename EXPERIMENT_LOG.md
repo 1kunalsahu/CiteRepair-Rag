@@ -1,5 +1,9 @@
 # Experiment and validation log
 
+## 2026-12-05 stored pilot-v4-10 citation audit
+
+Read-only inspection: checkpoint complete 10/10. Question `-4633355453516911545` had leading `[3]` and `[4]` attached backward; corrected segmentation yields `[1]`, `[3]`, `[4]`. Question `1650309494326541834` had historical SCCR text `according to evidence [2] and .`; corrected rendering produces `according to evidence [2].` from the stored draft and decisions. Its atomic extraction omitted the management departments. Seven of 26 historical parent claims fail the new content-coverage guard. All ten stored answer logs passed hash/provenance reuse validation; read-only rendering of all 60 stored method outputs raised no errors. Synthetic suite: 86 passed, 0 failed. Streamlit test harness displayed three primary cards and the pooled caption with zero exceptions. No new pilot, benchmark, ASQA inference or GPU model load was performed.
+
 ## 2026-12-05 stored pilot-v3-10 extraction audit
 
 Read-only inspection: nine completed, failed ID `1562758409663917015`, zero remaining. Failed extraction returned valid JSON but six entries for two parent IDs: `0,0,0,0,1,1`; Ollama reported `stop`, 191 prompt and 185 output tokens. All nine completed extraction logs have the expected unique IDs; two completed outputs record earlier sentence fallbacks. All ten answer logs passed strict read-only reuse validation. Generated a separate 9/10 partial-inspection report from stored metrics only. Synthetic tests passed 80/80 before final handoff; no pilot or new ASQA inference was run.

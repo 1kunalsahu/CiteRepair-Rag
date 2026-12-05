@@ -1,6 +1,6 @@
 # Prespecified primary research metrics
 
-The primary comparison contains exactly **Faithfulness**, **Unsupported-Claim Rate (UCR)** and **Citation F1**. Every value is an independent claim-level NLI **proxy** until external human or official evaluation is performed. One-question smoke values are diagnostics, not research effectiveness estimates. Reports pool integer counts over a completed run rather than averaging question ratios.
+The primary comparison contains exactly **Faithfulness**, **Unsupported-Claim Rate (UCR)** and **Citation F1**. Every value is an independent claim-level NLI **proxy** until external human or official evaluation is performed. One-question smoke values are diagnostics, not research effectiveness estimates. Reports pool integer counts over a completed run rather than averaging question ratios. For example, if two questions contain one and nine evaluable claims, with one supported claim each, pooled Faithfulness is 2/10 = 20%, whereas the question-level macro average is (100% + 11.11%)/2 = 55.56%. All primary tables, figures and dashboard comparisons use the pooled form; question-level ratios belong only in diagnostics.
 
 Let K be evaluable claims retained in the actual final answer. Each receives exactly one label: supported by the permitted retrieved pool, contradicted by anchored evidence without complete support, or unsupported. Separate atoms can be covered by different sources, but this atomic-cover proxy does not establish joint logical entailment for a single atom.
 
