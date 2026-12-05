@@ -45,6 +45,8 @@ The default critic flags unsupported claims in a sidecar field; it does not rewr
 
 ## 2. Experiments on 50, 100, 300 or all ASQA questions
 
+Each new run automatically includes unchanged original RAG citations as a paired baseline. The manually initiated 10-question pilot above is diagnostic, not a full benchmark.
+
 ```powershell
 & .\.venv\Scripts\python.exe -m citerepair.cli run --mode benchmark --count 50 --manual --run-id asqa-50
 & .\.venv\Scripts\python.exe -m citerepair.cli run --mode benchmark --count 100 --manual --run-id asqa-100
@@ -137,7 +139,7 @@ When points exist, it also writes PNG, SVG and PDF risk-coverage and calibration
 & .\.venv\Scripts\python.exe -m citerepair.cli alce-str-em --input .\results\asqa-50\official-alce\SCCR.json --alce-repo .\third_party\ALCE --manual
 ```
 
-The export writes one ALCE-format JSON per method, retaining the exact generated output and displayed evidence order. The second command requires an inspected checkout of the [official ALCE evaluator](https://github.com/princeton-nlp/ALCE/blob/main/eval.py) and its dependencies in a compatible environment. It invokes only ALCE's length and STR-EM path (`--no_rouge`); the resulting `.score` and `.str-em.json` files **do not contain official citation AutoAIS**. The official AutoAIS model must not silently CPU-offload on this 6 GB GPU. Full placement and compatibility remain a documented blocker; independent NLI proxy scores in `independent-evaluation.json` are not official ALCE scores. No ALCE evaluation is launched by this guide or startup code.
+The export writes one ALCE-format JSON per method, retaining the exact generated output and displayed evidence order. The second command requires an inspected checkout of the [official ALCE evaluator](https://github.com/princeton-nlp/ALCE/blob/main/eval.py) and its dependencies in a compatible environment. It invokes only ALCE's length and STR-EM path (`--no_rouge`); the resulting `.score` and `.str-em.json` files **do not contain official citation AutoAIS**. The official AutoAIS model must not silently CPU-offload on this 6 GB GPU. Full placement and compatibility remain a documented blocker; independent NLI proxy scores in `independent-evaluation-v2.json` are not official ALCE scores. No ALCE evaluation is launched by this guide or startup code.
 
 Calibrate only on human-labeled held-out examples:
 
@@ -171,7 +173,7 @@ The case-level precision/recall/F1 formula follows [RAGTruth's official baseline
 & .\.venv\Scripts\python.exe -m citerepair.cli evaluate --run-id methods-50 --manual
 ```
 
-Writes independent-evaluation.json under the run directory. Uses the independent NLI model in configuration and stored original evidence/claims. This is an automatic proxy, not human adjudication. The initial run also stores independently evaluated metrics. Undefined denominators are JSON null; they are not replaced by perfect scores.
+Writes independent-evaluation-v2.json under the run directory without replacing historical results. Uses the run's pinned independent NLI model and title-aware selected evidence. This is an automatic claim proxy, not human adjudication. Undefined denominators are JSON null; they are not replaced by perfect scores.
 
 ## 8. Resume an interrupted run
 
@@ -188,9 +190,16 @@ Match the original command's configuration, dataset, count, methods, mode and mo
 & .\.venv\Scripts\python.exe -m citerepair.cli report --run-id methods-50 --manual
 ```
 
-Produces comparison.csv, comparison.json and citation-f1.png. Tables report macro means and the number of defined observations per metric. They are descriptive; statistical significance, confidence intervals and multiple-comparison adjustment require a separately specified analysis. Smoke plots remain labeled smoke and do not establish method superiority.
+Produces primary_metrics.csv and primary_metrics.json with exactly method, faithfulness, unsupported_claim_rate and citation_f1 as the primary columns. The primary rates pool integer claim/citation denominators. The faithfulness_comparison, ucr_comparison, citation_f1_comparison and combined_metrics_comparison figures each have PNG, SVG and PDF versions. Detailed comparison.csv, comparison.json, question traces and diagnostics remain separate. The primary JSON records evaluator revision, version, thresholds, definitions and denominators. These are independent NLI proxies, not official ALCE Citation F1. Smoke figures remain diagnostic.
 
-The report also creates PNG/SVG/PDF plots for every defined core quality rate, selection latency, decision categories and before/after claim counts. It writes efficiency.json with mean, median, P90 and P95 stored question latency. These summaries do not infer cold/warm cache state. Gold-based retrieval precision@K, recall@K, MRR and nDCG are emitted only when a row provides verified gold_relevant_source_ids; ALCE's normalized rows currently lack those judgments. Run question-level paired inference only after completing a manual benchmark:
+The report also creates supplementary PNG/SVG/PDF plots for quality components, selection latency, decision categories and before/after claim counts. It writes efficiency.json with mean, median, P90 and P95 question latency. These summaries do not infer cold/warm cache state. Gold-based retrieval metrics appear only with verified relevance IDs. Run question-level paired inference only after completing a manual benchmark:
+
+For an existing historical smoke run, the corrected evaluator and selectors can be replayed over stored draft/evidence without using another ASQA ID:
+
+    & .\.venv\Scripts\python.exe scripts\reevaluate_stored.py --run-id smoke-contrastive-final --replay
+    & .\.venv\Scripts\python.exe scripts\export_primary.py --run-id smoke-contrastive-final
+
+This writes versioned primary-replay-v2.json and primary-v2/ files. Original question JSON and historical scores remain intact. A repeated replay requires a new versioned destination so incompatible outputs cannot be overwritten silently.
 
 ```powershell
 & .\.venv\Scripts\python.exe -m citerepair.cli statistics --run-id methods-50 --metric citation_f1 --draws 2000 --manual

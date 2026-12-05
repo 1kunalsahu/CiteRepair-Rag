@@ -2,7 +2,7 @@
 from itertools import combinations
 import numpy as np
 from .storage import read_json
-from .factual import assess, evidence_span, verified_perturbation
+from .factual import assess, nli_premise, verified_perturbation
 from .retrieval import tokens
 
 CORE_METHODS = ['SCR', 'NCR', 'CECR', 'MEGCR', 'SCCR']
@@ -35,12 +35,12 @@ def build_features(claims, docs, hf, cfg):
     embeddings = np.array(hf.embeddings(atoms + texts))
     similarity = embeddings[:len(atoms)] @ embeddings[len(atoms):].T
     ordered = [(atom, doc) for atom in atoms for doc in docs]
-    spans = [evidence_span(atom, doc['text']) for atom, doc in ordered]
-    pairs = [(span['text'], atom) for (atom, _), span in zip(ordered, spans, strict=True)]
+    spans = [nli_premise(atom, doc) for atom, doc in ordered]
+    pairs = [(span['premise'], atom) for (atom, _), span in zip(ordered, spans, strict=True)]
     probs = hf.classify(pairs)
     perturbations = [verified_perturbation(atom, span['text']) for (atom, _), span in zip(ordered, spans, strict=True)]
     perturbation_indices = [i for i, value in enumerate(perturbations) if value is not None]
-    perturbation_probs = hf.classify([(spans[i]['text'], perturbations[i]) for i in perturbation_indices]) if perturbation_indices else []
+    perturbation_probs = hf.classify([(spans[i]['premise'], perturbations[i]) for i in perturbation_indices]) if perturbation_indices else []
     perturbation_by_index = {i: p for i, p in zip(perturbation_indices, perturbation_probs, strict=True)}
     features = []
     offset = 0

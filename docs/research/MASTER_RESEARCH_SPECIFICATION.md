@@ -1,5 +1,9 @@
 # Persisted research specification
 
+## 5 December 2026 primary-evaluation amendment
+
+The latest user specification narrows the **main result table** to Faithfulness, Unsupported-Claim Rate and Citation F1, retaining the original broader metric list as supplementary/internal diagnostics. The first two use the same retained-evaluable-claim denominator and mutually exclusive supported, unsupported and contradicted labels. Citation F1 uses assigned citations and independently checked evidence; undefined values are null. Local NLI metrics must be labeled proxies, not official ALCE. Citation-only and critic-flag modes cannot improve claim faithfulness for fixed text/evidence; critic removal is distinct and must audit supported-claim retention and empty answers. Stored one-question smoke evidence may be reevaluated diagnostically without a new ASQA question or research-effectiveness claim. The complete amendment was supplied in a pasted attachment and is operationalized in [EVALUATION_METRICS.md](EVALUATION_METRICS.md) and [EVALUATOR_VALIDATION_REPORT.md](EVALUATOR_VALIDATION_REPORT.md); the preserved original master prompt below remains unedited.
+
 ## Provenance and authority
 
 Created 2026-12-04 from the user's messages. The complete original master research and development prompt is reproduced below, starting at the heading `MASTER RESEARCH AND DEVELOPMENT PROMPT`. The preceding summary and later user amendments supplement it; the final overriding instructions take precedence over conflicts.

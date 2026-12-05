@@ -56,26 +56,70 @@ runs = sorted(p.parent.name for p in (ROOT / 'results').glob('*/manifest.json'))
 if not runs:
     st.info('No recorded runs yet. See docs/experiments/EXPERIMENT_EXECUTION_GUIDE.md.')
 else:
-    model_filter = st.text_input('Filter stored runs by model or run ID', '')
-    if model_filter:
-        runs = [name for name in runs if model_filter.lower() in name.lower() or
-                model_filter.lower() in read_json(ROOT / 'results' / name / 'manifest.json')['config']['primary_model'].lower()]
+    if st.button('Refresh stored results'):
+        st.rerun()
+    models = sorted({read_json(ROOT / 'results' / name / 'manifest.json')['config']['primary_model']
+                     for name in runs})
+    model_filter = st.selectbox('Model', ['All models', *models])
+    if model_filter != 'All models':
+        runs = [name for name in runs if read_json(ROOT / 'results' / name / 'manifest.json')['config']['primary_model'] == model_filter]
     if not runs:
-        st.info('No stored run matches this filter.')
+        st.info('No stored run matches this model.')
         st.stop()
-    run = st.selectbox('Run', runs)
+    run = st.selectbox('Experiment', runs)
     folder = ROOT / 'results' / run
     manifest = read_json(folder / 'manifest.json')
     st.warning(f"{manifest['run_mode']} results. Smoke results are diagnostic, not research conclusions.")
     st.caption(f"Stored model: {manifest['config']['primary_model']} | Dataset: {manifest['dataset']} | Mode: {manifest['operating_mode']}")
-    st.json(read_json(folder / 'checkpoint.json'))
-    comparison = folder / 'comparison.csv'
-    if comparison.exists():
-        st.subheader('Stored method comparison')
-        st.download_button('Download comparison table', comparison.read_bytes(), comparison.name, 'text/csv')
-        import csv
-        with comparison.open(encoding='utf-8', newline='') as handle:
-            st.dataframe(list(csv.DictReader(handle)), use_container_width=True)
+    checkpoint = read_json(folder / 'checkpoint.json')
+    st.write(f"Completion status: **{checkpoint['status']}** — {len(checkpoint['completed'])} of {len(manifest['question_ids'])} questions stored")
+    st.progress(len(checkpoint['completed']) / max(1, len(manifest['question_ids'])))
+    versioned = folder / 'primary-v2'
+    primary_folder = versioned if (versioned / 'primary_metrics.json').exists() else folder
+    primary_file = primary_folder / 'primary_metrics.json'
+    replay_file = folder / 'primary-replay-v2.json'
+    replay = read_json(replay_file) if primary_folder == versioned and replay_file.exists() else None
+    primary = read_json(primary_file) if primary_file.exists() else None
+    if primary:
+        rows = primary['metrics']
+        method_names = [row['method'] for row in rows]
+        method = st.selectbox('Proposed or comparison method', method_names,
+                              index=method_names.index('SCCR') if 'SCCR' in method_names else 0)
+        selected = next(row for row in rows if row['method'] == method)
+        raw_method = primary.get('method_ids', {}).get(method, method)
+        labels = [('Faithfulness', 'faithfulness'), ('Unsupported-Claim Rate', 'unsupported_claim_rate'),
+                  ('Citation F1', 'citation_f1')]
+        for column, (label, key) in zip(st.columns(3), labels, strict=True):
+            value = selected[key]
+            column.metric(label, 'N/A' if value is None else f'{value * 100:.1f}%', border=True)
+        st.caption(primary['scope'])
+        original_name = 'Original RAG (UNCHANGED)'
+        if original_name in method_names:
+            unchanged = next(row for row in rows if row['method'] == original_name)
+            comparison = [{'metric': label, 'Original RAG (unchanged)': unchanged[key],
+                           method: selected[key]} for label, key in labels]
+            st.subheader('Original RAG versus selected method')
+            st.dataframe(comparison, hide_index=True, width='stretch',
+                         alt='Before and after values for the three prespecified quality metrics')
+        chart_rows = [{**{'method': row['method']}, **{label: None if row[key] is None else 100 * row[key]
+                                                  for label, key in labels}} for row in rows]
+        st.subheader('Primary metric comparison')
+        st.echarts_chart({
+            'tooltip': {'trigger': 'axis'},
+            'legend': {'top': 0},
+            'dataset': {'source': chart_rows},
+            'xAxis': {'type': 'category'},
+            'yAxis': {'type': 'value', 'name': 'Percent', 'min': 0, 'max': 100},
+            'series': [{'type': 'bar', 'name': label, 'encode': {'x': 'method', 'y': label}}
+                       for label, _ in labels],
+        }, alt='Faithfulness, unsupported-claim rate and citation F1 by executed method')
+        st.download_button('Download primary metrics CSV',
+                           (primary_folder / 'primary_metrics.csv').read_bytes(), 'primary_metrics.csv', 'text/csv')
+        st.download_button('Download primary metrics JSON',
+                           primary_file.read_bytes(), 'primary_metrics.json', 'application/json')
+    else:
+        st.info('This run has no compatible primary v2 report. Historical metrics remain available in diagnostics.')
+        method = None
     questions = sorted((folder / 'questions').glob('*.json'))
     if questions:
         query = st.text_input('Find a stored dataset question', '')
@@ -87,28 +131,46 @@ else:
         chosen = st.selectbox('Question file', questions, format_func=lambda p: read_json(p)['question'])
         result = read_json(chosen)
         st.subheader(result['question'])
+        if method is None or raw_method not in result['outputs'] and raw_method != 'UNCHANGED':
+            method = st.selectbox('Stored method', list(result['outputs']))
+            raw_method = method
+        replay_record = next((record for record in replay['records']
+                              if record['method'] == raw_method and record['question_id'] == result['id']), None) if replay else None
+        if replay_record:
+            from citerepair.claims import Claim, render
+            claims = [Claim(**claim) for claim in result['initial']['claims']]
+            decisions = replay_record['decisions']
+            repaired = render(result['initial']['answer'], claims, decisions,
+                              result['mode'] == 'citation+critic', manifest['config']['critic_action'])
+            metrics = replay_record['metrics']
+        elif raw_method == 'UNCHANGED':
+            decisions = [{'citations': claim['citations']} for claim in result['initial']['claims']]
+            repaired = result['initial']['answer']
+            metrics = None
+        else:
+            output = result['outputs'][raw_method]
+            decisions, repaired, metrics = output['decisions'], output['answer'], output['metrics']
         left, right = st.columns(2)
         left.write('Original answer')
         left.text(result['initial']['answer'])
-        method = right.selectbox('Method', list(result['outputs']))
-        right.text(result['outputs'][method]['answer'])
-        st.subheader('Atomic claims and existing citations')
-        st.dataframe(result['initial']['claims'], use_container_width=True)
-        st.subheader('Claim-evidence graph edges')
-        graph_rows = []
-        for claim, edges in zip(result['initial']['claims'], result['features']):
-            for edge in edges:
-                graph_rows.append({'claim': claim['id'], 'atom': edge['atom'], 'document': edge['doc'],
-                                   'entailment': edge['entailment'], 'contradiction': edge['contradiction'],
-                                   'similarity': edge['similarity'], 'factual_mismatch': edge.get('factual_mismatch'),
-                                   'evidence_span': edge.get('evidence_span')})
-        st.dataframe(graph_rows, use_container_width=True)
-        st.subheader('Selected actions and independent proxy metrics')
-        st.json(result['outputs'][method]['metrics'])
-        with st.expander('Citation decisions and unsupported-claim flags'):
-            st.json(result['outputs'][method]['decisions'])
-        with st.expander('Retrieved evidence'):
-            st.json(result['docs'])
+        right.write(f'{method} answer')
+        right.text(repaired)
+        st.subheader('Claim-level evidence inspection')
+        claim_rows = []
+        labels_by_id = {claim['id']: claim['label'] for claim in (metrics or {}).get('claims', [])}
+        for claim, decision in zip(result['initial']['claims'], decisions, strict=True):
+            claim_rows.append({'claim': claim['text'], 'label': labels_by_id.get(claim['id'], 'not reevaluated'),
+                               'original citations': claim['citations'], 'repaired citations': decision['citations']})
+        st.dataframe(claim_rows, hide_index=True, width='stretch',
+                     alt='Claim labels with original and repaired source references')
+        for doc in result['docs']:
+            with st.expander(f"Evidence [{doc['id']}] — {doc['title']}"):
+                st.text(doc['text'])
+        with st.expander('Diagnostics: GPU, latency, confidence and detailed metrics'):
+            st.json({'checkpoint': checkpoint, 'decisions': decisions,
+                     'detailed_metrics': metrics, 'elapsed_seconds': result['elapsed_seconds'],
+                     'llm_events': result['initial'].get('llm_events'),
+                     'evidence_edges': result['features']})
         st.download_button('Download claim verification trace', chosen.read_bytes(),
                            chosen.stem + '-trace.json', 'application/json')
         st.download_button('Download question record', chosen.read_bytes(), chosen.name, 'application/json')

@@ -27,3 +27,9 @@
 - [x] Produce and visually inspect six-page proposal PDF.
 - [ ] Render/inspect DOCX pages; Word COM export stalled and bundled renderer lacks local dependencies/LibreOffice.
 - [x] Record actual GPU smoke performance and final blockers; update implemented manual guide commands.
+- [x] Diagnose stored smoke NLI disagreement with actual model labels, input order, token lengths and full/span/title-aware CUDA comparisons; preserve raw historical outputs.
+- [x] Implement title-aware repair/independent NLI, mutually exclusive Faithfulness/UCR labels, minimum-cover citation precision and supported-claim citation recall; add synthetic regressions.
+- [x] Replay the existing reserved ASQA question without new generation; export versioned three-metric CSV/JSON and PNG/SVG/PDF comparisons.
+- [x] Simplify the dashboard to three primary metric cards, grouped comparisons and claim/evidence inspection; verify with Streamlit AppTest.
+- [x] Revise proposal DOCX/PDF, IEEE paper, methodology, metrics, manual guide and handoff; visually inspect regenerated PDF.
+- [ ] Obtain independent human labels and manually initiated pilot to validate evaluator generalization/calibration. Do not use smoke labels for tuning.

@@ -6,6 +6,7 @@ from .models import Ollama, HuggingFace
 from .retrieval import retrieve
 from .repair import build_features, select, verify_joint_selection
 from .evaluation import evaluate
+from .factual import nli_premise
 from .storage import Cache, digest, ROOT, read_json
 
 ATOM_SCHEMA = {'type': 'object', 'properties': {'claims': {'type': 'array', 'items': {'type': 'object', 'properties': {'id': {'type': 'integer'}, 'atoms': {'type': 'array', 'items': {'type': 'string'}, 'minItems': 1}}, 'required': ['id', 'atoms'], 'additionalProperties': False}}}, 'required': ['claims'], 'additionalProperties': False}
@@ -62,7 +63,7 @@ def run_question(row, cfg, methods, mode, provenance):
     # An independent model never feeds probabilities back into repair decisions.
     if cfg['evaluator_model'] == cfg['nli_model']:
         raise ValueError('Repair and evaluation NLI models must differ')
-    eval_pairs = [(d['text'], atom) for c in claims for atom in c.atoms for d in docs]
+    eval_pairs = [(nli_premise(atom, d)['premise'], atom) for c in claims for atom in c.atoms for d in docs]
     independent = hf.classify(eval_pairs, cfg['evaluator_model'])
     if 'BERTSCORE_INSPIRED' in methods:
         alignment_pairs = [(atom, doc['text']) for claim in claims for atom in claim.atoms for doc in docs]

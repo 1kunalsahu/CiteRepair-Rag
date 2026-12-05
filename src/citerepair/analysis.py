@@ -64,12 +64,17 @@ def process_run(command, run_id, cfg):
         raise ValueError('Invalid run ID')
     directory = ROOT / 'results' / run_id
     manifest = read_json(directory / 'manifest.json')
+    cfg = manifest['config']
     state = read_json(directory / 'checkpoint.json')
     if state['status'] != 'complete':
         raise ValueError('Only completed runs may be summarized')
     results = [read_json(p) for p in sorted((directory / 'questions').glob('*.json'))]
     if len(results) != len(state['completed']):
         raise ValueError('Result count mismatch')
+    if command in ('report', 'update-paper') and any(
+        'evaluable_claims' not in output['metrics'].get('counts', {})
+        for result in results for output in result['outputs'].values()):
+        raise ValueError('Historical result schema is incompatible with primary v2 reports; use versioned stored reevaluation')
     if command == 'update-paper' and manifest['run_mode'] != 'benchmark':
         raise ValueError('Paper research-result insertion requires a completed manually initiated benchmark; smoke is not research evidence')
     if command in ('report', 'update-paper'):
@@ -88,11 +93,24 @@ def process_run(command, run_id, cfg):
             records = []
             for result in results:
                 claims = [Claim(**c) for c in result['initial']['claims']]
-                pairs = [(d['text'], atom) for c in claims for atom in c.atoms for d in result['docs']]
+                from .factual import nli_premise
+                pairs = [(nli_premise(atom, d)['premise'], atom) for c in claims for atom in c.atoms for d in result['docs']]
                 probs = hf.classify(pairs, cfg['evaluator_model'])
                 for method, output in result['outputs'].items():
                     records.append({'id': result['id'], 'method': method, 'metrics': evaluate(result['initial']['answer'], output['answer'], claims, output['decisions'], result['docs'], probs, cfg, removed=result['mode'] == 'citation+critic' and manifest['config']['critic_action'] == 'remove')})
-            write_json(directory / 'independent-evaluation.json', records)
+            destination = directory / 'independent-evaluation-v2.json'
+            if destination.exists():
+                raise FileExistsError(destination)
+            write_json(destination, {'evaluator_version': 'title-aware-span-nli-v2',
+                                     'evaluator_model': cfg['evaluator_model'],
+                                     'evaluator_revision': manifest['hf_models'][cfg['evaluator_model']]['revision'],
+                                     'thresholds': {key: cfg[key] for key in
+                                                    ('entailment_threshold', 'contradiction_threshold',
+                                                     'contradiction_detection_threshold')},
+                                     'definitions': {'faithfulness': 'supported kept / evaluable kept',
+                                                     'unsupported_claim_rate': '(unsupported + contradicted kept) / evaluable kept',
+                                                     'citation_f1': 'harmonic mean of minimum-cover precision and supported-claim citation recall'},
+                                     'records': records})
         return
     import numpy as np
     rows = []
@@ -111,6 +129,22 @@ def process_run(command, run_id, cfg):
         writer = csv.DictWriter(f, fieldnames=fields)
         writer.writeheader()
         writer.writerows(rows)
+    from .primary_reporting import write_primary
+    primary_records = [{'method': method, 'metrics': result['outputs'][method]['metrics']}
+                       for result in results for method in manifest['methods']]
+    primary_rows = write_primary(directory, primary_records, {
+        'run_id': run_id, 'run_mode': manifest['run_mode'],
+        'critic_action': manifest['config']['critic_action'],
+        'evaluator_model': manifest['config']['evaluator_model'],
+        'evaluator_revision': manifest['hf_models'][manifest['config']['evaluator_model']]['revision'],
+        'evaluator_version': 'title-aware-span-nli-v2',
+        'thresholds': {key: manifest['config'][key] for key in
+                       ('entailment_threshold', 'contradiction_threshold', 'contradiction_detection_threshold')},
+        'definitions': {'faithfulness': 'supported kept claims / evaluable kept claims',
+                        'unsupported_claim_rate': '(unsupported + contradicted kept claims) / evaluable kept claims',
+                        'citation_precision': 'minimal sufficient atomic citation cover / cited references',
+                        'citation_recall': 'supported kept claims with sufficient citations / supported kept claims',
+                        'citation_f1': 'harmonic mean of citation precision and recall'}})
     if command == 'report':
         import matplotlib
         matplotlib.use('Agg')
@@ -168,10 +202,13 @@ def process_run(command, run_id, cfg):
     else:
         if manifest['run_mode'] != 'benchmark':
             raise ValueError('Paper research-result insertion requires a completed manually initiated benchmark; smoke is not research evidence')
-        lines = ['% Generated from ' + run_id + '; automatic proxy metrics', '\\begin{tabular}{lrr}', 'Method & Questions & Citation F1 \\\\ \\hline']
-        for row in rows:
-            score = f"{row['citation_f1']:.3f}" if 'citation_f1' in row else 'N/A'
-            lines.append(f"{row['method']} & {row['questions']} & {score} \\\\")
+        lines = ['% Generated from ' + run_id + '; independent automatic claim proxies',
+                 '\\begin{tabular}{lrrr}', 'Method & Faithfulness (\\%) & UCR (\\%) & Citation F1 (\\%) \\\\ \\hline']
+        for row in primary_rows:
+            values = [('N/A' if row[key] is None else f"{100 * row[key]:.1f}")
+                      for key in ('faithfulness', 'unsupported_claim_rate', 'citation_f1')]
+            latex_method = row['method'].replace('_', r'\_')
+            lines.append(f"{latex_method} & {' & '.join(values)} \\\\")
         lines.append('\\end{tabular}')
         path = ROOT / 'paper' / 'results.tex'
         path.write_text('\n'.join(lines), encoding='utf-8')

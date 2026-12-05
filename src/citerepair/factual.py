@@ -81,6 +81,18 @@ def evidence_span(claim: str, passage: str, max_chars: int = 1100) -> dict:
     return {'start': start, 'end': end, 'text': passage[start:end].strip()}
 
 
+def nli_premise(claim: str, document: dict) -> dict:
+    """Keep the passage title with its selected span for NLI.
+
+    Retrieved ALCE snippets can say 'single tournament' while the title alone
+    identifies which tournament. Offsets remain relative to the original text.
+    """
+    span = evidence_span(claim, document['text'])
+    title = document.get('title', '').strip()
+    prefix = title.rstrip('. ') + '. ' if title else ''
+    return {**span, 'premise': prefix + span['text']}
+
+
 def assess(claim: str, evidence: str) -> dict:
     """Return missing cues and explicit conflict warnings, never a truth label."""
     c, e = _parts(claim), _parts(evidence)

@@ -42,7 +42,7 @@ def reserve_smoke(rows, dataset_sha, root=ROOT):
 
 
 def run(cfg, dataset='asqa', count=1, methods=None, operating_mode='citation-only', run_mode='smoke', manual=False, run_id='smoke', resume=False):
-    methods = methods or CORE_METHODS
+    methods = list(dict.fromkeys(['UNCHANGED'] + (methods or CORE_METHODS)))
     enforce(run_mode, dataset, count, manual, methods, cfg)
     if not run_id or any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_' for c in run_id):
         raise ValueError('Run ID must contain only letters, digits, hyphen and underscore')

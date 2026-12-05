@@ -1,5 +1,9 @@
 # CiteRepair-RAG permanent execution policy
 
+## Primary evaluation amendment (5 December 2026)
+
+Primary research results contain only Faithfulness, Unsupported-Claim Rate and Citation F1. Score claim support independently of citation assignment using title-aware selected evidence and a pinned evaluator separate from repair weights. Preserve mutually exclusive support labels, explicit denominators, null undefined rates, raw probabilities and evaluator provenance. Citation-only repair or critic flags cannot improve Faithfulness/UCR for unchanged claims and evidence; critic removal requires supported-claim-retention and empty-answer safeguards. Never present local NLI proxies as official ALCE or human scores. Preserve historical outputs; use versioned reevaluations. See [metric definitions](docs/research/EVALUATION_METRICS.md) and [validation report](docs/research/EVALUATOR_VALIDATION_REPORT.md).
+
 These requirements apply to every future experiment and project entry point.
 
 ## Hardware and inference

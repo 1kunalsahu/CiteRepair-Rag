@@ -2,6 +2,8 @@
 
 The proposal source [proposal_content.json](proposal_content.json) contains objectives, formulations, methods, metrics and protocols. The rendered proposal includes native Word footnotes, a pipeline diagram and mathematical figures. [DECISIONS.md](../../DECISIONS.md) records operational deviations and limitations.
 
+The prespecified main table has only [Faithfulness, UCR and Citation F1](EVALUATION_METRICS.md). Claims are evaluated against title-aware selected evidence independently of their assigned citations; citation scoring separately checks the assigned minimum sufficient atomic cover. All three are local NLI proxies, not official ALCE or human scores. Citation-only repair and critic flags cannot alter Faithfulness or UCR when claim text and the evidence pool remain fixed. Critic removal is a distinct condition with supported-claim-retention and empty-answer safeguards. The [evaluator validation report](EVALUATOR_VALIDATION_REPORT.md) documents the corrected smoke disagreement and residual model bias.
+
 | Component | Implementation |
 | --- | --- |
 | Data checksums and normalization | [data.py](../../src/citerepair/data.py) |
