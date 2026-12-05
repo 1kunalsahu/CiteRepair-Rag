@@ -78,6 +78,7 @@ def run(cfg, dataset='asqa', count=1, methods=None, operating_mode='citation-onl
         else:
             state = {'identity': identity, 'completed': {}, 'failed': {}, 'status': 'running', 'started_utc': datetime.now(timezone.utc).isoformat()}
             write_json(directory / 'manifest.json', provenance)
+        state['status'] = 'running'
         write_json(state_path, state)
         with Telemetry(directory / ('telemetry-' + datetime.now().strftime('%Y%m%d-%H%M%S') + '.csv')):
             try:
@@ -98,13 +99,21 @@ def run(cfg, dataset='asqa', count=1, methods=None, operating_mode='citation-onl
                         write_json(state_path, state)
                         print('DONE', row['id'], 'seconds', round(result['elapsed_seconds'], 2), flush=True)
                     except Exception as exc:
-                        state['failed'][row['id']] = repr(exc)
-                        raise
-                state['status'] = 'complete'
+                        state['failed'][row['id']] = {'reason': repr(exc),
+                                                    'utc': datetime.now(timezone.utc).isoformat(),
+                                                    'llm_events': getattr(exc, 'llm_events', [])}
+                        write_json(state_path, state)
+                        print('FAILED', row['id'], repr(exc), flush=True)
+                state['status'] = ('complete' if len(state['completed']) == len(rows)
+                                   else 'partial' if state['completed'] else 'failed')
             except BaseException:
-                state['status'] = 'interrupted_or_failed'
+                state['status'] = 'interrupted'
                 raise
             finally:
+                state['coverage'] = {'requested': len(rows), 'completed': len(state['completed']),
+                                     'failed': len(state['failed']),
+                                     'remaining': len(rows) - len(state['completed']) - len(state['failed'])}
                 write_json(state_path, state)
                 llm.unload_all()
+        print('RUN STATUS', state['status'], 'COVERAGE', state['coverage'], flush=True)
     return directory

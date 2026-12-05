@@ -1,5 +1,8 @@
 # Design decisions
 
+21. Generation reliability is a versioned, deterministic 4,096-context/1,536-output policy with at most one 8,192-context/2,048-output retry on recoverable truncation or near-context input. Keep batch 128, reduce only batch to 32 if full placement fails, and reject incomplete output. Prompt/evidence are never silently shortened. Record Qwen thinking leakage because installed non-thinking switches are ineffective.
+22. A failed question is an explicit checkpoint record and coverage deficit, not a reason to discard completed questions or mark a run complete. Resume only under identical manifest identity. Changing source or config requires a new run ID; preserve `pilot-v2-10`.
+
 1. The complete original master prompt is preserved in `docs/research/MASTER_RESEARCH_SPECIFICATION.md` after its summary. Parent workspace files remain untouched. Apply the later overriding instructions to conflicts.
 2. Reuse the installed CUDA PyTorch via a project virtual environment with system-site-packages. Record a resolved dependency inventory; a future clean installation can use pyproject.toml and the CUDA wheel index.
 3. Use ALCE ASQA GTR top-100 and ELI5 BM25 top-100 supplied pools. Hybrid reranking is within those pools, not an index over all Wikipedia.

@@ -1,5 +1,8 @@
 # Blockers and limitations
 
+- The installed Qwen3-4B/Ollama template emits reasoning despite `think=false` and `/no_think`; this consumed the historical 768-token output cap. Fixed larger budgets and one retry are implemented, but a fresh pilot must be manually run to establish actual success and speed. See [generation report](docs/setup/GENERATION_RELIABILITY_REPORT.md).
+- `pilot-v2-10` is historically partial (3 completed, fourth failed, six unattempted). The updated code/config cannot pass its original resume-integrity hash; use a new experiment ID. Do not present it as a complete benchmark.
+
 - Official ALCE AutoAIS citation scoring uses a large T5 XXL verifier whose full placement on the 6 GB RTX 4050 has not been established. The adapter supports ALCE-format export and the original evaluator's lightweight STR-EM/length path; the pinned source checkout and its two missing import dependencies were installed and verified on a synthetic fixture. No CPU offload or proxy equivalence is authorized. Actual benchmark-level official scores await a manually completed benchmark.
 - Human agreement, calibration, risk-coverage and research results require independent held-out reviewer labels and manually initiated benchmarks. The code paths are available but no labels or research metrics have been fabricated.
 

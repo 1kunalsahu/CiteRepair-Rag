@@ -18,7 +18,8 @@ def run_question(row, cfg, methods, mode, provenance):
     llm = Ollama(cfg)
     llm.unload_all()
     docs = retrieve(row['question'], row['docs'], hf, cfg)
-    generation_keys = ['primary_model', 'context', 'num_batch', 'max_new_tokens', 'seed']
+    generation_keys = ['primary_model', 'context', 'num_batch', 'max_new_tokens',
+                       'retry_context', 'retry_max_new_tokens', 'seed']
     identity = {'row': row, 'docs': docs, 'cfg': {k: cfg[k] for k in generation_keys},
                 'atom_mode': 'sentence' if cfg['ablation'] == 'no_atomic' else 'llm',
                 'model_digest': provenance['model_digest'], 'source_sha256': provenance['source_sha256']}
@@ -30,7 +31,7 @@ def run_question(row, cfg, methods, mode, provenance):
             # Approximate conservative budget, then authoritative prompt count checked below.
             if len(prompt) > llm.options['num_ctx'] * 4:
                 raise RuntimeError('Evidence exceeds conservative context budget; reduce retrieved passage length before inference')
-            answer = llm.chat(prompt)
+            answer = llm.chat(prompt, purpose='answer')
             if llm.events[-1].get('prompt_eval_count', 0) >= llm.options['num_ctx'] - 128:
                 raise RuntimeError('Prompt nearly fills context; cannot certify no evidence truncation')
             claims = segment(answer)
@@ -44,7 +45,7 @@ def run_question(row, cfg, methods, mode, provenance):
                            'Example: input {"id":0,"text":"Ada wrote a paper and Bob reviewed it."} '
                            '=> {"claims":[{"id":0,"atoms":["Ada wrote a paper.","Bob reviewed the paper."]}]}. '
                            'Do not return one word per atom.\nInput: ' + json.dumps([{'id': c.id, 'text': c.text} for c in claims]))
-            extraction = json.loads(llm.chat(atom_prompt, ATOM_SCHEMA))
+            extraction = json.loads(llm.chat(atom_prompt, ATOM_SCHEMA, purpose='atomic_extraction'))
             mapping = {c['id']: c['atoms'] for c in extraction['claims']}
             if len(mapping) != len(extraction['claims']) or set(mapping) != {c.id for c in claims}:
                 raise RuntimeError('Atomic extraction IDs invalid')
@@ -56,7 +57,11 @@ def run_question(row, cfg, methods, mode, provenance):
             return {'answer': answer, 'claims': [asdict(c) for c in claims], 'extraction_warnings': extraction_warnings, 'llm_events': llm.events, 'model_digest': model_digest}
         finally:
             llm.unload_all()
-    initial = Cache('generation').get_or_compute(identity, generate)
+    try:
+        initial = Cache('generation').get_or_compute(identity, generate)
+    except Exception as exc:
+        exc.llm_events = list(llm.events)
+        raise
     from .claims import Claim
     claims = [Claim(**c) for c in initial['claims']]
     features = build_features(claims, docs, hf, cfg)

@@ -165,16 +165,23 @@ class Ollama:
         if self.base != 'http://127.0.0.1:11435':
             raise RuntimeError('Only the locally verified project endpoint is allowed')
 
-    def load(self):
+    def load(self, context=None):
         self.verify_server()
         self.unload_all()
         release()
         details = self.request('/api/show', {'model': self.model})
         if not details.get('details', {}).get('quantization_level', '').startswith('Q4'):
             raise RuntimeError('This protocol requires a 4-bit LLM')
-        for context, batch in [(self.cfg['context'], self.cfg['num_batch']), (min(1024, self.cfg['context']), 32)]:
+        context = context or self.cfg['context']
+        for batch in dict.fromkeys((self.cfg['num_batch'], 32)):
             self.options.update(num_ctx=context, num_batch=batch)
-            self.request('/api/generate', {'model': self.model, 'prompt': '', 'keep_alive': '5m', 'options': self.options})
+            try:
+                self.request('/api/generate', {'model': self.model, 'prompt': '', 'keep_alive': '5m', 'options': self.options})
+            except (requests.RequestException, RuntimeError) as exc:
+                self.events.append({'purpose': 'placement', 'num_ctx': context,
+                                    'num_batch': batch, 'failure': repr(exc)})
+                self.unload_all()
+                continue
             models = self.request('/api/ps')['models']
             selected = next((m for m in models if m['name'] == self.model), None)
             # API size_vram/size equality is the same placement basis shown by ollama ps.
@@ -182,32 +189,82 @@ class Ollama:
                 self.events.append({'placement': selected, 'options': dict(self.options), 'model_details': details.get('details')})
                 return selected['digest']
             self.unload_all()
-        raise RuntimeError('Full GPU placement failed after reducing context/batch; document VRAM limitation before any alternative')
+        raise RuntimeError(f'Full GPU placement failed at context {context} after reducing batch; no CPU offload is permitted')
 
-    def chat(self, prompt, schema=None):
+    def chat(self, prompt, schema=None, purpose='generation'):
         qwen = self.model.startswith('qwen3:')
-        body = {'model': self.model, 'stream': False, 'think': False, 'options': self.options, 'keep_alive': '5m'}
-        if qwen:
-            # Installed registry template unconditionally opens <think>, even when
-            # think=False. Use Qwen's documented non-thinking assistant prefix.
-            body.update(raw=True, prompt='<|im_start|>user\n' + prompt + '\n/no_think<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n')
-        else:
-            body['messages'] = [{'role': 'user', 'content': prompt}]
-        if schema:
-            body['format'] = schema
-        start = time.perf_counter()
-        result = self.request('/api/generate' if qwen else '/api/chat', body)
-        write_json(ROOT / 'logs' / 'inference' / (str(time.time_ns()) + '-' + digest(body)[:12] + '.json'), {'request': body, 'response': result})
-        count = result.get('eval_count', 0)
-        duration = result.get('eval_duration', 0) / 1e9
-        self.events.append({'wall_seconds': time.perf_counter() - start, 'eval_count': count, 'eval_seconds': duration, 'tokens_per_second': count / duration if duration else None, 'prompt_eval_count': result.get('prompt_eval_count'), 'prompt_eval_duration': result.get('prompt_eval_duration'), 'load_duration': result.get('load_duration'), 'done_reason': result.get('done_reason')})
-        if result.get('done_reason') == 'length':
-            raise RuntimeError('Output truncated: increase output budget/context manually; incomplete answers are not accepted')
-        content = result['response'] if qwen else result['message']['content']
-        # Some installed runners return Qwen reasoning in response rather than a
-        # separate thinking field. Only the final-answer suffix enters research data.
-        if qwen and '</think>' in content:
-            content = content.rsplit('</think>', 1)[1].strip()
-        if '<think>' in content or not content.strip():
-            raise RuntimeError('No complete final answer after reasoning separation')
-        return content
+        plans = [(self.cfg['context'], self.cfg['max_new_tokens'])]
+        retry = (self.cfg.get('retry_context', self.cfg['context']),
+                 self.cfg.get('retry_max_new_tokens', self.cfg['max_new_tokens']))
+        if retry != plans[0]:
+            plans.append(retry)
+        for attempt, (context, budget) in enumerate(plans, 1):
+            if context != self.options['num_ctx']:
+                self.load(context)
+            self.options.update(num_ctx=context, num_predict=budget)
+            body = {'model': self.model, 'stream': False, 'think': False,
+                    'options': dict(self.options), 'keep_alive': '5m'}
+            if qwen:
+                # The installed template opens a thinking block even with think=false.
+                # Request non-thinking explicitly, then separate any leaked reasoning.
+                body.update(raw=True, prompt='<|im_start|>user\n/no_think\n' + prompt +
+                            '<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n')
+            else:
+                body['messages'] = [{'role': 'user', 'content': prompt}]
+            if schema:
+                body['format'] = schema
+            # This is only a conservative guard, not an exact tokenizer. An actual
+            # near-full prompt is also rejected using Ollama's prompt_eval_count.
+            if len(prompt) > (context - 256) * 4:
+                reason = 'prompt_exceeds_conservative_context_guard'
+                self.events.append({'purpose': purpose, 'attempt': attempt, 'num_ctx': context,
+                                    'num_predict': budget, 'num_batch': self.options['num_batch'],
+                                    'failure': reason})
+                if attempt < len(plans):
+                    continue
+                raise RuntimeError(reason)
+            start = time.perf_counter()
+            try:
+                result = self.request('/api/generate' if qwen else '/api/chat', body)
+            except Exception as exc:
+                self.events.append({'purpose': purpose, 'attempt': attempt, 'num_ctx': context,
+                                    'num_predict': budget, 'num_batch': self.options['num_batch'],
+                                    'wall_seconds': time.perf_counter() - start, 'failure': repr(exc)})
+                raise
+            log_path = ROOT / 'logs' / 'inference' / (str(time.time_ns()) + '-' + digest(body)[:12] + '.json')
+            write_json(log_path, {'request': body, 'response': result, 'purpose': purpose, 'attempt': attempt})
+            count = result.get('eval_count', 0)
+            duration = result.get('eval_duration', 0) / 1e9
+            event = {'purpose': purpose, 'attempt': attempt, 'num_ctx': context,
+                     'num_predict': budget, 'num_batch': self.options['num_batch'],
+                     'inference_log': str(log_path.relative_to(ROOT)),
+                     'wall_seconds': time.perf_counter() - start, 'eval_count': count,
+                     'eval_seconds': duration, 'tokens_per_second': count / duration if duration else None,
+                     'prompt_eval_count': result.get('prompt_eval_count'),
+                     'prompt_eval_duration': result.get('prompt_eval_duration'),
+                     'load_duration': result.get('load_duration'), 'done_reason': result.get('done_reason'),
+                     'thinking_chars': len(result.get('thinking') or '')}
+            self.events.append(event)
+            if result.get('done_reason') == 'length' or (result.get('prompt_eval_count') or 0) >= context - 256:
+                event['failure'] = 'output_truncated' if result.get('done_reason') == 'length' else 'prompt_near_context_limit'
+                if attempt < len(plans):
+                    continue
+                raise RuntimeError(f"Generation incomplete after {attempt} attempts: {event['failure']}")
+            if result.get('done_reason') != 'stop':
+                event['failure'] = 'unexpected_termination'
+                raise RuntimeError(f"Generation terminated unexpectedly: {result.get('done_reason')}")
+            content = result['response'] if qwen else result['message']['content']
+            event['reasoning_delimiter_seen'] = qwen and '</think>' in content
+            event['reasoning_chars_in_response'] = (len(content.split('</think>', 1)[0])
+                                                    if event['reasoning_delimiter_seen'] else None)
+            if qwen and '</think>' in content:
+                content = content.rsplit('</think>', 1)[1].strip()
+            if ('<think>' in content or not content.strip() or
+                    (qwen and purpose == 'answer' and not event['reasoning_delimiter_seen']
+                     and content.lstrip().lower().startswith(('hmm', 'okay, the user', 'let me')))):
+                event['failure'] = 'missing_final_answer'
+                if attempt < len(plans):
+                    continue
+                raise RuntimeError('No complete final answer after reasoning separation')
+            return content
+        raise RuntimeError('Generation failed without a completed answer')

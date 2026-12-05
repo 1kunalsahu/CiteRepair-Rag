@@ -1,5 +1,9 @@
 # CiteRepair-RAG project status
 
+## 2026-12-05 generation reliability phase
+
+The user-run `pilot-v2-10` completed three questions and failed on fourth ID `-881464876144297194`; its historical files remain untouched. The recorded fourth request had 836 prompt tokens, reached its 768-token output cap, and terminated `length` with unfinished Qwen reasoning. Five retrieved passages were present and Ollama logged no prompt truncation. Default generation is now 4,096/1,536 with one deterministic 8,192/2,048 retry, per-attempt logs, strict incomplete-output rejection, and full-GPU placement checks. Per-question failures retain checkpoint coverage and do not abort later questions; resume retries them under the original identity. The original run cannot resume across the code/config change; use a new manually initiated ID. Synthetic suite: 64 passed, 0 failed in the first post-change run. No ASQA question was regenerated. See [generation report](docs/setup/GENERATION_RELIABILITY_REPORT.md).
+
 Updated 2026-12-05. The complete original master prompt is preserved in `docs/research/MASTER_RESEARCH_SPECIFICATION.md` (starting at `MASTER RESEARCH AND DEVELOPMENT PROMPT`); subsequent user amendments override conflicts. This project is a separate local Git repository. Parent workspace GPU files are preserved.
 
 ## Completed phases

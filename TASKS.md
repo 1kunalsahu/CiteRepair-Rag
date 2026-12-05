@@ -33,3 +33,7 @@
 - [x] Simplify the dashboard to three primary metric cards, grouped comparisons and claim/evidence inspection; verify with Streamlit AppTest.
 - [x] Revise proposal DOCX/PDF, IEEE paper, methodology, metrics, manual guide and handoff; visually inspect regenerated PDF.
 - [ ] Obtain independent human labels and manually initiated pilot to validate evaluator generalization/calibration. Do not use smoke labels for tuning.
+- [x] Diagnose pilot-v2-10 fourth-question output truncation from stored request, response, server logs and telemetry.
+- [x] Implement fixed larger budgets, one bounded retry, per-attempt provenance, and no incomplete generation cache entries.
+- [x] Continue after per-question failures with explicit coverage and hash-validated resume; add synthetic regressions.
+- [ ] User manually runs fresh pilot-v3-10; inspect complete coverage and new-setting performance before research conclusions.

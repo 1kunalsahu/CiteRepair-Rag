@@ -1,5 +1,23 @@
 # Manual experiment execution guide
 
+## Generation reliability and fresh pilot
+
+The default request is now 4,096 context / 1,536 generated tokens / batch 128. On output truncation or a near-full prompt, one deterministic retry uses 8,192 context / 2,048 generated tokens. Both loads must pass full RTX 4050 placement. This policy is part of the manifest configuration and source hash; see [the investigation](../setup/GENERATION_RELIABILITY_REPORT.md). Qwen3's installed template has emitted thinking despite `think=false` and `/no_think`, so output tokens include any reasoning. Failed answers are not cached. A run can finish `partial` or `failed`; inspect its `checkpoint.json` coverage and failed IDs before reporting. `report` and primary results require `complete`.
+
+The earlier `pilot-v2-10` was interrupted after three questions. Its original manifest cannot be resumed with changed code/config, and its files must remain intact. To manually start a fresh ten-question pilot with the same method set, run the following **one command** after the GPU initializer and project Ollama server are active:
+
+```powershell
+& .\.venv\Scripts\python.exe -m citerepair.cli run --mode pilot --count 10 --methods UNCHANGED SCR NCR CECR MEGCR SCCR --operating-mode citation-only --manual --run-id pilot-v3-10
+```
+
+To resume that exact run after interruption or retry its failed questions, with unchanged code, config, model and dataset, run:
+
+```powershell
+& .\.venv\Scripts\python.exe -m citerepair.cli run --mode pilot --count 10 --methods UNCHANGED SCR NCR CECR MEGCR SCCR --operating-mode citation-only --manual --run-id pilot-v3-10 --resume
+```
+
+The checkpoint at `results/pilot-v3-10/checkpoint.json` stores requested/completed/failed/remaining counts. Complete question JSON files are under `results/pilot-v3-10/questions/`; each response and retry is under `logs/inference/`. After a complete run, manually invoke `report --run-id pilot-v3-10 --manual` for `results/pilot-v3-10/primary_metrics.csv` and `.json`; these are local independent-NLI proxy metrics, not official ALCE scores. Pilot reports are diagnostics, not full benchmark evidence. Dashboard: `& .\.venv\Scripts\python.exe -m streamlit run .\dashboard.py`.
+
 All commands below run from the project directory in PowerShell. Use the project environment explicitly; this avoids changing the installed system Python. Never run all examples as a batch. Select the experiment you intend to initiate.
 
 ```powershell

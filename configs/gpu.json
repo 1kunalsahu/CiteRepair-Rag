@@ -6,7 +6,7 @@
   "backend": "cuda",
   "torch_device": "cuda:0",
   "ollama_host": "http://127.0.0.1:11435",
-  "context_length": 2048,
+  "context_length": 4096,
   "prompt_batch_tokens": 128,
   "max_loaded_models": 1,
   "parallel_requests": 1,
