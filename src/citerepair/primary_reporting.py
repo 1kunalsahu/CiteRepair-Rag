@@ -52,7 +52,7 @@ def write_primary(directory: Path, records, provenance):
         writer.writeheader()
         writer.writerows(rows)
     write_json(directory / 'primary_metrics.json', {
-        'scope': 'independent claim-level automatic proxy; not official ALCE or human evaluation',
+        'scope': provenance.get('scope', 'independent claim-level automatic proxy; not official ALCE or human evaluation'),
         'metrics': rows, 'method_ids': method_ids,
         'denominators': denominators, 'provenance': provenance})
     import matplotlib
@@ -67,7 +67,7 @@ def write_primary(directory: Path, records, provenance):
         for bar, value in zip(bars, values, strict=True):
             if value is None:
                 ax.text(bar.get_x() + bar.get_width() / 2, 2, 'N/A', ha='center')
-        ax.set(ylabel='Percent', ylim=(0, 105), title=LABELS[key] + ' — independent NLI proxy')
+        ax.set(ylabel='Percent', ylim=(0, 105), title=LABELS[key] + ' — ' + provenance.get('status', 'independent NLI proxy'))
         ax.tick_params(axis='x', labelrotation=35)
         fig.tight_layout()
         for extension in ('png', 'svg', 'pdf'):
@@ -81,7 +81,7 @@ def write_primary(directory: Path, records, provenance):
         ax.bar(x + (index - 1) * .25, [100 * (value or 0) for value in values],
                width=.24, label=LABELS[key])
     ax.set(xticks=x, xticklabels=[row['method'] for row in rows],
-           ylabel='Percent', ylim=(0, 105), title='Primary metrics — independent NLI proxy')
+           ylabel='Percent', ylim=(0, 105), title='Primary metrics — ' + provenance.get('status', 'independent NLI proxy'))
     ax.tick_params(axis='x', labelrotation=35)
     ax.legend(loc='upper center', bbox_to_anchor=(.5, -.32), ncol=3, frameon=False)
     fig.tight_layout(rect=(0, .18, 1, 1))

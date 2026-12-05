@@ -1,0 +1,23 @@
+# Atomic extraction reliability — 2026-12-05
+
+## Stored pilot evidence
+
+The user-run `pilot-v3-10` is partial: nine completed question files, one failed ID `1562758409663917015`, zero unattempted. Its failed extraction log is `logs/inference/1796468072592074800-2cfa6ddd064d.json`. Ollama stopped normally after 191 prompt and 185 output tokens; the response is valid JSON with **six claim entries for two parent sentences**. Their IDs are `0,0,0,0,1,1`. The entries for ID 0 each contain one state-specific atom; those for ID 1 contain the two alliance-state atoms. There are no missing parent IDs or incorrect types in this response. The old dictionary comprehension collapsed repeated entries to the last atom, and the following cardinality check raised `Atomic extraction IDs invalid` before writing a generation cache entry.
+
+The original first sentence explicitly says **four** states. The model's four separate atoms omit that numeric qualifier. Merging its repeated ID-0 entries is recoverable structurally, but the conservative numeric guard must use the original full sentence for that parent. The two ID-1 atoms can remain separate if they pass the lexical and entity guards. The nine completed pilot outputs were checked against their stored extraction logs: each has the expected unique parent IDs; two already record sentence fallback warnings. Their original question files and checkpoint were not changed.
+
+## Implemented behavior
+
+Sentence segmentation assigns stable integer IDs. The model may suggest atoms for those IDs but cannot create or renumber parents. The validator accepts a stringified nonnegative integer ID, merges repeated entries for the same known parent, removes exact duplicate atoms with a warning, and rejects unexpected structures, invalid/unknown/missing IDs, empty atom arrays, and more than five atoms per parent. A malformed or unrecoverable extraction gets one structured correction request; after two failed structured attempts, every parent receives its original sentence as a logged fallback. The atom guard rejects lost or invented numbers, new named entities, polarity changes, and new content words/relations. This guard favors preserving the original sentence over accepting an uncertain paraphrase; it cannot prove semantic equivalence for all accepted atoms. The original answer, claim spans and citation associations remain unchanged.
+
+Every retry, validation failure and fallback is recorded in the generation result. Invalid model output itself is never cached as a successful extraction; an explicitly recorded original-sentence fallback is valid analysis input. Source changes invalidate combined generation-cache identities and prevent resuming the old manifest.
+
+## Reuse and reporting
+
+`pilot-v3-10` remains immutable and cannot resume with the new source hash. The new manual `--reuse-answers-from pilot-v3-10` option verified all ten existing **answer** inference logs, including the failed question's completed answer response. Reuse checks the old checkpoint hash for each completed question, source manifest, dataset, model, configuration, methods and question IDs; each new retrieval prompt must match the stored full prompt exactly. It reuses answer text only. Atomic extraction, repair and independent evaluation run under the new code, with original-log hash and source recorded in provenance. If any check fails, execution stops rather than silently regenerating or importing incompatible results. The nine old method results are suitable for the separate partial inspection, but are not copied into the new experiment.
+
+The `partial-report` command writes only to `results/pilot-v3-10/partial-inspection/`. Its `COVERAGE.md` and JSON say **9/10** and list the failed ID; every method uses the same nine verified question files. Its tables and figures contain only Faithfulness, UCR and Citation F1. The normal `report` and `update-paper` completion gates remain unchanged. No partial output is inserted into the paper or final report location.
+
+## Verification and limits
+
+The synthetic suite passed 80 tests before the final documentation update, including malformed JSON, repeated/missing/wrong IDs, retry exhaustion, fallback, citation/text preservation, cache rejection, historical-answer hash checks, partial-report isolation and resume behavior. A read-only audit successfully validated reusable answer logs for all ten IDs. A stored-artifact partial report was generated without model inference. No pilot, ASQA smoke inference, benchmark or tuning run was executed by the agent. The new extractor's behavior on the failed question and full ten-question evaluation remain pending a manually initiated `pilot-v4-10`.

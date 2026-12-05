@@ -19,6 +19,8 @@ These requirements apply to every future experiment and project entry point.
 - On VRAM pressure, reduce batch size and context first. If a model still cannot fit, document the limitation and obtain user authorization before CPU offloading or cloud use. Require full GPU placement when a model fits.
 - CPU preprocessing, BM25, tokenization, graph optimization and other CPU-dependent operations are permitted.
 - Cache reproducibly with model/version, dataset IDs, input/prompt hashes, configuration and code revision in cache keys. Checkpoint atomically and resume without recomputing completed examples.
+- Programmatic sentence IDs are authoritative for atomic extraction. Merge only repeated known parent IDs; validate atom content and use a logged original-sentence fallback when structured extraction cannot be trusted. A source change requires a new run ID. Historical answers may be reused only after checkpoint, model/config/data and full-prompt hash validation; do not copy old method results into a new run.
+- Keep incomplete-run inspection under a separately labeled `partial-inspection` directory with explicit coverage and failed IDs. Final reports and paper insertion still require a complete run; primary tables and figures contain only Faithfulness, UCR and Citation F1.
 - Monitor utilization, VRAM, temperature and power through `nvidia-smi`. Respect manufacturer thermal and power limits; no overclocking, clock locking, or power-limit overrides.
 - Record actual configuration, measured benchmarks, failures and limitations in `docs/setup/GPU_PERFORMANCE_REPORT.md`. Never label unmeasured settings optimal.
 

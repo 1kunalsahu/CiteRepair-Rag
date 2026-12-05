@@ -145,6 +145,11 @@ class Ollama:
             raise RuntimeError(value['error'])
         return value
 
+    @staticmethod
+    def raw_prompt(prompt):
+        return ('<|im_start|>user\n/no_think\n' + prompt +
+                '<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n')
+
     def unload_all(self):
         for model in self.request('/api/ps')['models']:
             self.request('/api/generate', {'model': model['name'], 'keep_alive': 0})
@@ -207,8 +212,7 @@ class Ollama:
             if qwen:
                 # The installed template opens a thinking block even with think=false.
                 # Request non-thinking explicitly, then separate any leaked reasoning.
-                body.update(raw=True, prompt='<|im_start|>user\n/no_think\n' + prompt +
-                            '<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n')
+                body.update(raw=True, prompt=self.raw_prompt(prompt))
             else:
                 body['messages'] = [{'role': 'user', 'content': prompt}]
             if schema:

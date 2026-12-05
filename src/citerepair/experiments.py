@@ -11,6 +11,56 @@ from .pipeline import run_question
 from .repair import METHODS, CORE_METHODS, BASELINES
 
 
+def reusable_answers(source_run_id, provenance, root=ROOT):
+    """Reuse only verified completed answer responses, never old repair outputs."""
+    if not source_run_id or any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_' for c in source_run_id):
+        raise ValueError('Invalid answer reuse run ID')
+    source = root / 'results' / source_run_id
+    old = read_json(source / 'manifest.json')
+    state = read_json(source / 'checkpoint.json')
+    fields = ('config', 'dataset', 'dataset_sha256', 'model_digest', 'hf_models',
+              'methods', 'operating_mode', 'run_mode', 'question_ids')
+    if any(old[key] != provenance[key] for key in fields):
+        raise ValueError('Answer reuse requires identical data, model, config, methods and question IDs')
+    records = {}
+    for question_id in provenance['question_ids']:
+        stored = None
+        if question_id in state['completed']:
+            path = source / 'questions' / (digest(question_id)[:20] + '.json')
+            if file_digest(path) != state['completed'][question_id]:
+                raise ValueError(f'Historical result hash changed: {question_id}')
+            stored = read_json(path)
+            if stored['id'] != question_id or stored['provenance'] != old:
+                raise ValueError(f'Historical result provenance changed: {question_id}')
+            events = stored['initial']['llm_events']
+        elif question_id in state['failed']:
+            events = state['failed'][question_id]['llm_events']
+        else:
+            continue
+        answers = [e for e in events if e.get('purpose') == 'answer' and
+                   e.get('done_reason') == 'stop' and not e.get('failure')]
+        if not answers:
+            continue
+        relative = Path(answers[-1]['inference_log'])
+        path = (root / relative).resolve()
+        if not path.is_relative_to((root / 'logs' / 'inference').resolve()):
+            raise ValueError('Historical inference log path escaped logs/inference')
+        entry = read_json(path)
+        request, response = entry['request'], entry['response']
+        if (request.get('model') != provenance['config']['primary_model'] or
+                response.get('model') != request['model'] or response.get('done_reason') != 'stop' or
+                response.get('prompt_eval_count', 0) >= request['options']['num_ctx'] - 128):
+            raise ValueError(f'Historical answer is incomplete or incompatible: {question_id}')
+        content = response['response']
+        answer = content.rsplit('</think>', 1)[1].strip() if '</think>' in content else content.strip()
+        if not answer or '<think>' in answer or (stored and answer != stored['initial']['answer']):
+            raise ValueError(f'Historical answer text cannot be verified: {question_id}')
+        records[question_id] = {'prompt': request['prompt'], 'answer': answer,
+                                'log_sha256': file_digest(path),
+                                'source': f'{source_run_id}:{question_id}'}
+    return records
+
+
 def enforce(mode, dataset, count, manual, methods, cfg):
     if mode != 'smoke' and not manual:
         raise ValueError('Non-smoke experiments require explicit --manual')
@@ -41,9 +91,11 @@ def reserve_smoke(rows, dataset_sha, root=ROOT):
         write_json(ledger, data)
 
 
-def run(cfg, dataset='asqa', count=1, methods=None, operating_mode='citation-only', run_mode='smoke', manual=False, run_id='smoke', resume=False):
+def run(cfg, dataset='asqa', count=1, methods=None, operating_mode='citation-only', run_mode='smoke', manual=False, run_id='smoke', resume=False, reuse_answers_from=None):
     methods = list(dict.fromkeys(['UNCHANGED'] + (methods or CORE_METHODS)))
     enforce(run_mode, dataset, count, manual, methods, cfg)
+    if reuse_answers_from and (run_mode == 'smoke' or not manual or reuse_answers_from == run_id):
+        raise ValueError('Historical answer reuse requires a distinct, manually initiated non-smoke run')
     if not run_id or any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_' for c in run_id):
         raise ValueError('Run ID must contain only letters, digits, hyphen and underscore')
     rows = load(dataset)
@@ -66,7 +118,14 @@ def run(cfg, dataset='asqa', count=1, methods=None, operating_mode='citation-onl
         model = next((m for m in tags if m['name'] == cfg['primary_model']), None)
         if not model:
             raise ValueError('Required Ollama model not downloaded')
-        provenance = {'config': cfg, 'dataset': dataset, 'dataset_sha256': sha, 'model_digest': model['digest'], 'hf_models': read_json(ROOT / 'models' / 'manifest.json'), 'source_sha256': code_digest(), 'methods': methods, 'operating_mode': operating_mode, 'run_mode': run_mode, 'question_ids': [r['id'] for r in rows]}
+        provenance = {'config': cfg, 'dataset': dataset, 'dataset_sha256': sha, 'model_digest': model['digest'], 'hf_models': read_json(ROOT / 'models' / 'manifest.json'), 'source_sha256': code_digest(), 'methods': methods, 'operating_mode': operating_mode, 'run_mode': run_mode, 'question_ids': [r['id'] for r in rows], 'answer_reuse_source': reuse_answers_from}
+        answer_records = reusable_answers(reuse_answers_from, provenance, ROOT) if reuse_answers_from else {}
+        if reuse_answers_from:
+            missing = set(provenance['question_ids']) - set(answer_records)
+            if missing:
+                raise ValueError(f'Explicit answer reuse missing verified responses for: {sorted(missing)}')
+            provenance['answer_reuse_log_sha256'] = {key: answer_records[key]['log_sha256']
+                                                     for key in provenance['question_ids']}
         state_path = directory / 'checkpoint.json'
         identity = digest(provenance)
         if state_path.exists():
@@ -92,7 +151,8 @@ def run(cfg, dataset='asqa', count=1, methods=None, operating_mode='citation-onl
                         continue
                     print('START', row['id'], flush=True)
                     try:
-                        result = run_question(row, cfg, methods, operating_mode, provenance)
+                        result = run_question(row, cfg, methods, operating_mode, provenance,
+                                              answer_records.get(row['id']))
                         write_json(output, result)
                         state['completed'][row['id']] = file_digest(output)
                         state['failed'].pop(row['id'], None)

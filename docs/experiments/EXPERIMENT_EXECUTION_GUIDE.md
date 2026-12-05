@@ -1,22 +1,42 @@
 # Manual experiment execution guide
 
-## Generation reliability and fresh pilot
+## Atomic extraction recovery after the partial pilot
+
+`pilot-v3-10` completed 9/10 questions and failed ID `1562758409663917015` because its structured extraction returned repeated parent IDs. The historical checkpoint and question outputs are preserved. Source changes prevent `--resume` on that run. See [the atomic extraction audit](../setup/ATOMIC_EXTRACTION_RELIABILITY_REPORT.md).
+
+To inspect the nine stored questions without implying a complete benchmark, run this from the project directory:
+
+```powershell
+& .\.venv\Scripts\python.exe -m citerepair.cli partial-report --run-id pilot-v3-10 --manual
+```
+
+This writes only to `results/pilot-v3-10/partial-inspection/`. `COVERAGE.md` and `primary_metrics.json` show 9/10 and the failed ID. The CSV and figures compare the same nine questions and contain only Faithfulness, Unsupported-Claim Rate and Citation F1. They are independent-NLI proxy diagnostics, not official ALCE or final paper results. The strict `report` command still refuses a partial run.
+
+To manually start a new versioned pilot while reusing all ten hash-verified **answer** responses (including the failed question's completed answer), use:
+
+```powershell
+& .\.venv\Scripts\python.exe -m citerepair.cli run --mode pilot --count 10 --methods UNCHANGED SCR NCR CECR MEGCR SCCR --operating-mode citation-only --manual --run-id pilot-v4-10 --reuse-answers-from pilot-v3-10
+```
+
+The command recomputes atomic extraction and all downstream methods/evaluation with the current source. Reuse stops if dataset/model/config/method identity or any current full evidence prompt differs from the stored request; it never silently substitutes another answer. Keep the same reuse flag on resume:
+
+```powershell
+& .\.venv\Scripts\python.exe -m citerepair.cli run --mode pilot --count 10 --methods UNCHANGED SCR NCR CECR MEGCR SCCR --operating-mode citation-only --manual --run-id pilot-v4-10 --reuse-answers-from pilot-v3-10 --resume
+```
+
+Only after `results/pilot-v4-10/checkpoint.json` says `complete`, generate the completed-run report:
+
+```powershell
+& .\.venv\Scripts\python.exe -m citerepair.cli report --run-id pilot-v4-10 --manual
+```
+
+The dashboard command is unchanged: `& .\.venv\Scripts\python.exe -m streamlit run .\dashboard.py`. A pilot is still a diagnostic run, not a full benchmark. No setup, test or dashboard startup triggers these commands.
+
+## Generation reliability history
 
 The default request is now 4,096 context / 1,536 generated tokens / batch 128. On output truncation or a near-full prompt, one deterministic retry uses 8,192 context / 2,048 generated tokens. Both loads must pass full RTX 4050 placement. This policy is part of the manifest configuration and source hash; see [the investigation](../setup/GENERATION_RELIABILITY_REPORT.md). Qwen3's installed template has emitted thinking despite `think=false` and `/no_think`, so output tokens include any reasoning. Failed answers are not cached. A run can finish `partial` or `failed`; inspect its `checkpoint.json` coverage and failed IDs before reporting. `report` and primary results require `complete`.
 
-The earlier `pilot-v2-10` was interrupted after three questions. Its original manifest cannot be resumed with changed code/config, and its files must remain intact. To manually start a fresh ten-question pilot with the same method set, run the following **one command** after the GPU initializer and project Ollama server are active:
-
-```powershell
-& .\.venv\Scripts\python.exe -m citerepair.cli run --mode pilot --count 10 --methods UNCHANGED SCR NCR CECR MEGCR SCCR --operating-mode citation-only --manual --run-id pilot-v3-10
-```
-
-To resume that exact run after interruption or retry its failed questions, with unchanged code, config, model and dataset, run:
-
-```powershell
-& .\.venv\Scripts\python.exe -m citerepair.cli run --mode pilot --count 10 --methods UNCHANGED SCR NCR CECR MEGCR SCCR --operating-mode citation-only --manual --run-id pilot-v3-10 --resume
-```
-
-The checkpoint at `results/pilot-v3-10/checkpoint.json` stores requested/completed/failed/remaining counts. Complete question JSON files are under `results/pilot-v3-10/questions/`; each response and retry is under `logs/inference/`. After a complete run, manually invoke `report --run-id pilot-v3-10 --manual` for `results/pilot-v3-10/primary_metrics.csv` and `.json`; these are local independent-NLI proxy metrics, not official ALCE scores. Pilot reports are diagnostics, not full benchmark evidence. Dashboard: `& .\.venv\Scripts\python.exe -m streamlit run .\dashboard.py`.
+The earlier `pilot-v2-10` stopped after three questions. The subsequent user-run `pilot-v3-10` reached nine, then exposed the atomic-ID defect described above. Both manifests are historical and cannot resume after source changes. Use the `pilot-v4-10` command in the preceding section; do not overwrite the prior runs.
 
 All commands below run from the project directory in PowerShell. Use the project environment explicitly; this avoids changing the installed system Python. Never run all examples as a batch. Select the experiment you intend to initiate.
 

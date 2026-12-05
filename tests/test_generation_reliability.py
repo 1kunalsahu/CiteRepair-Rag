@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from citerepair import experiments, models
-from citerepair.storage import read_json, write_json
+from citerepair.storage import read_json, write_json, file_digest, digest
 
 
 def config():
@@ -92,3 +92,38 @@ def test_question_failure_preserves_checkpoint_and_resume(tmp_path, monkeypatch)
     assert checkpoint['status'] == 'complete'
     assert checkpoint['failed'] == {}
     assert attempts == ['q1', 'q2', 'q2']
+    with pytest.raises(ValueError, match='Cannot resume with changed'):
+        experiments.run({**cfg, 'context': 8192}, count=2, methods=['UNCHANGED'],
+                        run_mode='pilot', manual=True, run_id='synthetic', resume=True)
+
+
+def test_answer_reuse_checks_source_hash_and_config(tmp_path):
+    old = {'config': config(), 'dataset': 'asqa', 'dataset_sha256': 'data',
+           'model_digest': 'model', 'hf_models': {}, 'methods': ['UNCHANGED'],
+           'operating_mode': 'citation-only', 'run_mode': 'pilot',
+           'question_ids': ['q1'], 'source_sha256': 'old-source'}
+    folder = tmp_path / 'results' / 'old'
+    folder.mkdir(parents=True)
+    write_json(folder / 'manifest.json', old)
+    log = tmp_path / 'logs' / 'inference' / 'answer.json'
+    write_json(log, {'request': {'model': 'qwen3:4b', 'prompt': 'stored-full-prompt',
+                                'options': {'num_ctx': 4096}},
+                     'response': {'model': 'qwen3:4b', 'done_reason': 'stop',
+                                  'prompt_eval_count': 100,
+                                  'response': 'reasoning</think>Answer [1].'}})
+    result = {'id': 'q1', 'provenance': old,
+              'initial': {'answer': 'Answer [1].',
+                          'llm_events': [{'purpose': 'answer', 'done_reason': 'stop',
+                                          'inference_log': str(log.relative_to(tmp_path))}]}}
+    question = folder / 'questions' / (digest('q1')[:20] + '.json')
+    write_json(question, result)
+    write_json(folder / 'checkpoint.json', {'completed': {'q1': file_digest(question)}, 'failed': {}})
+    current = {**old, 'source_sha256': 'new-source', 'answer_reuse_source': 'old'}
+    reused = experiments.reusable_answers('old', current, tmp_path)
+    assert reused['q1']['answer'] == 'Answer [1].'
+    assert reused['q1']['log_sha256'] == file_digest(log)
+    with pytest.raises(ValueError, match='identical data'):
+        experiments.reusable_answers('old', {**current, 'config': {**config(), 'context': 8192}}, tmp_path)
+    write_json(question, {**result, 'id': 'tampered'})
+    with pytest.raises(ValueError, match='hash changed'):
+        experiments.reusable_answers('old', current, tmp_path)

@@ -38,10 +38,11 @@ def main():
     runner.add_argument('--manual', action='store_true')
     runner.add_argument('--run-id', default='smoke')
     runner.add_argument('--resume', action='store_true')
+    runner.add_argument('--reuse-answers-from', help='Manual run ID with hash-verified answer logs; repairs are recomputed')
     runner.add_argument('--secondary', action='store_true')
     runner.add_argument('--ablation', choices=ABLATIONS, default='none')
     runner.add_argument('--retrieval-mode', choices=['hybrid', 'vanilla'], default='hybrid')
-    for command in ['evaluate', 'report', 'update-paper']:
+    for command in ['evaluate', 'report', 'update-paper', 'partial-report']:
         p = sub.add_parser(command)
         p.add_argument('--run-id', required=True)
         p.add_argument('--manual', action='store_true', required=True)
@@ -105,7 +106,8 @@ def main():
             cfg['primary_model'] = cfg['secondary_model']
         cfg['ablation'] = args.ablation
         cfg['retrieval_mode'] = args.retrieval_mode
-        print(run(cfg, args.dataset, None if args.all else args.count, args.methods, args.operating_mode, args.mode, args.manual, args.run_id, args.resume))
+        print(run(cfg, args.dataset, None if args.all else args.count, args.methods, args.operating_mode,
+                  args.mode, args.manual, args.run_id, args.resume, args.reuse_answers_from))
     else:
         from . import analysis
         if args.command == 'statistics':
@@ -135,7 +137,9 @@ def main():
             from . import ragtruth_eval
             print(ragtruth_eval.run(args.predictions, args.output))
         else:
-            analysis.process_run(args.command, args.run_id, cfg)
+            result = analysis.process_run(args.command, args.run_id, cfg)
+            if args.command == 'partial-report':
+                print(result)
 
 
 if __name__ == '__main__':

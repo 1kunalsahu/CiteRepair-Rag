@@ -1,5 +1,10 @@
 # Tasks
 
+- [x] Audit pilot-v3-10 atomic extraction response, nine completed logs and checkpoint without new inference.
+- [x] Add deterministic parent-ID validation, duplicate merge, structured retry, conservative fallback and provenance.
+- [x] Add explicitly labeled 9/10 partial reporting and verified historical-answer reuse for a new manual pilot.
+- [ ] User manually initiates pilot-v4-10, confirms complete coverage, and generates completed-run report.
+
 - [x] Preserve full master prompt and overriding instructions; correct provenance.
 - [x] Create separate local repository, environment, datasets, primary model and pinned HF models.
 - [x] Implement initial pipeline, five methods, CLI guards, caches, checkpoints, dashboard and synthetic tests.

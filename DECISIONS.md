@@ -1,5 +1,8 @@
 # Design decisions
 
+23. Programmatic sentence segmentation owns parent claim IDs. Repeated known IDs in model output may be merged only within that parent; unknown/missing IDs or malformed structures trigger one correction attempt, then logged original-sentence fallback. Atomic text is analysis annotation; original answer and citation spans stay immutable.
+24. A new pilot may explicitly reuse old answer responses only with matching dataset/model/config/method IDs, verified checkpoint/log hashes and byte-identical full prompt/evidence. It recomputes extraction and downstream evaluation; historical question outputs are not transplanted. Partial metrics live only under `partial-inspection`, labeled with coverage, and cannot update paper results.
+
 21. Generation reliability is a versioned, deterministic 4,096-context/1,536-output policy with at most one 8,192-context/2,048-output retry on recoverable truncation or near-context input. Keep batch 128, reduce only batch to 32 if full placement fails, and reject incomplete output. Prompt/evidence are never silently shortened. Record Qwen thinking leakage because installed non-thinking switches are ineffective.
 22. A failed question is an explicit checkpoint record and coverage deficit, not a reason to discard completed questions or mark a run complete. Resume only under identical manifest identity. Changing source or config requires a new run ID; preserve `pilot-v2-10`.
 

@@ -59,6 +59,54 @@ def corrupt(source, destination, seed):
     write_json(destination, result)
 
 
+def partial_report(directory, manifest, state):
+    """Read-only comparison cohort exported outside final benchmark files."""
+    from .storage import digest
+    from .primary_reporting import write_primary
+    if state['status'] not in ('partial', 'failed', 'interrupted', 'interrupted_or_failed') or not state['completed']:
+        raise ValueError('Partial inspection requires an incomplete run with completed questions')
+    requested = manifest['question_ids']
+    if not (set(state['completed']) | set(state['failed'])).issubset(set(requested)):
+        raise ValueError('Checkpoint contains an unexpected question ID')
+    results = []
+    for question_id in requested:
+        if question_id not in state['completed']:
+            continue
+        path = directory / 'questions' / (digest(question_id)[:20] + '.json')
+        if file_digest(path) != state['completed'][question_id]:
+            raise ValueError(f'Completed question hash mismatch: {question_id}')
+        result = read_json(path)
+        if result['id'] != question_id or set(result['outputs']) != set(manifest['methods']):
+            raise ValueError(f'Completed question methods/ID mismatch: {question_id}')
+        results.append(result)
+    coverage = {'requested': len(requested), 'completed': len(results),
+                'failed': len(state['failed']),
+                'remaining': len(requested) - len(results) - len(state['failed']),
+                'failed_ids': list(state['failed'])}
+    destination = directory / 'partial-inspection'
+    records = [{'method': method, 'metrics': result['outputs'][method]['metrics']}
+               for result in results for method in manifest['methods']]
+    write_primary(destination, records, {
+        'run_id': directory.name, 'run_mode': manifest['run_mode'],
+        'status': f"PARTIAL {coverage['completed']}/{coverage['requested']} — NOT A COMPLETE BENCHMARK",
+        'coverage': coverage,
+        'scope': 'PARTIAL independent NLI proxy on identical completed question set; not final/official ALCE',
+        'critic_action': manifest['config']['critic_action'],
+        'evaluator_model': manifest['config']['evaluator_model'],
+        'evaluator_revision': manifest['hf_models'][manifest['config']['evaluator_model']]['revision'],
+        'evaluator_version': 'title-aware-span-nli-v2',
+        'thresholds': {key: manifest['config'][key] for key in
+                       ('entailment_threshold', 'contradiction_threshold',
+                        'contradiction_detection_threshold')}})
+    (destination / 'COVERAGE.md').write_text(
+        '# PARTIAL INSPECTION — NOT A COMPLETE BENCHMARK\n\n'
+        f"Completed {coverage['completed']}/{coverage['requested']}; failed {coverage['failed']}; "
+        f"remaining {coverage['remaining']}.\n\nFailed question IDs: {', '.join(map(str, coverage['failed_ids'])) or 'none'}\n\n"
+        'Every method is compared on the same verified completed question files. '
+        'Do not copy these figures into final research results.\n', encoding='utf-8')
+    return destination
+
+
 def process_run(command, run_id, cfg):
     if any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_' for c in run_id):
         raise ValueError('Invalid run ID')
@@ -66,6 +114,8 @@ def process_run(command, run_id, cfg):
     manifest = read_json(directory / 'manifest.json')
     cfg = manifest['config']
     state = read_json(directory / 'checkpoint.json')
+    if command == 'partial-report':
+        return partial_report(directory, manifest, state)
     if state['status'] != 'complete':
         raise ValueError('Only completed runs may be summarized')
     results = [read_json(p) for p in sorted((directory / 'questions').glob('*.json'))]

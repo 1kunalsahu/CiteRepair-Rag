@@ -1,5 +1,7 @@
 # Blockers and limitations
 
+- `pilot-v3-10` remains partial at 9/10; its source/config identity cannot be bypassed for resume. New extraction behavior and full-run metrics await the user's manual `pilot-v4-10`. The existing nine question outputs are preserved and usable only for explicitly labeled partial inspection; answer logs can be reused with strict matching. See [atomic audit](docs/setup/ATOMIC_EXTRACTION_RELIABILITY_REPORT.md).
+
 - The installed Qwen3-4B/Ollama template emits reasoning despite `think=false` and `/no_think`; this consumed the historical 768-token output cap. Fixed larger budgets and one retry are implemented, but a fresh pilot must be manually run to establish actual success and speed. See [generation report](docs/setup/GENERATION_RELIABILITY_REPORT.md).
 - `pilot-v2-10` is historically partial (3 completed, fourth failed, six unattempted). The updated code/config cannot pass its original resume-integrity hash; use a new experiment ID. Do not present it as a complete benchmark.
 
