@@ -47,3 +47,8 @@
 - Final-report DOCX was created but not visually paginated. The available renderer lacked pdf2image, LibreOffice is absent, and earlier Word COM rendering stalled. Its independently generated one-page PDF was visually inspected.
 - Human-adjudicated support labels and a manually initiated pilot are still needed to validate the corrected evaluator beyond one smoke question. MiniCheck is only a documented candidate; it has not been selected, downloaded or verified for full CUDA placement. The local NLI proxy does not score irreducibly joint evidence for a single atom as a proven entailment.
 - The regenerated proposal DOCX has valid native footnotes but could not be paginated without a working Word/LibreOffice renderer. Its same-source six-page PDF was rendered and visually inspected.
+## 2026-12-06 controlled development limitations
+
+- The fixed two-document pool did not satisfy conservative EACR's two-source edit gate; all 161 conservative edit decisions abstained. The separately named single-source arm restored 20 machine-corrupted originals but made no removals, so safe deletion is unmeasured.
+- Independent MiniLM FEVER test accuracy was 82.36% on authentic gold-sentence pairs. Focused-span replay fixes direct-support misses for Minnehaha and Túpac but produces a Friday Night Lights contextual false positive. Automated natural-answer faithfulness remains imperfect.
+- RAGTruth 40-case train-only validation is development evidence, not an untouched test. Public `implicit_true` spans cannot establish safe claim removal. No human-adjudicated natural-answer edit labels were fabricated.

@@ -87,3 +87,11 @@
 - [x] Implement fixed larger budgets, one bounded retry, per-attempt provenance, and no incomplete generation cache entries.
 - [x] Continue after per-question failures with explicit coverage and hash-validated resume; add synthetic regressions.
 - [ ] User manually runs fresh pilot-v3-10; inspect complete coverage and new-setting performance before research conclusions.
+## 2026-12-06 controlled EACR development handoff
+
+- [x] Complete frozen 161/161 controlled FEVER development run under hash-verified checkpoint and export pooled three-metric primary table, per-example traces and edit diagnostics.
+- [x] Validate FEVER repair and independent NLI on authentic dev/test labels; audit development-fitted support calibration without using it as safe-removal calibration.
+- [x] Run RAGTruth train-only 40-case development detection validation and separate focused-span replay on ten stored ASQA answers.
+- [x] Run 132 synthetic tests; package full development results and measured limitations.
+- [ ] Review contextual Friday Night Lights evaluator false positive and validate against a separately adjudicated natural-answer set before interpreting natural ASQA faithfulness gains.
+- [ ] Obtain safe-edit evidence beyond machine corruptions, including removal/completeness; keep untouched final ASQA evaluation unopened until protocol review.

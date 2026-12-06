@@ -94,6 +94,43 @@ def nli_premise(claim: str, document: dict) -> dict:
     return {**span, 'premise': prefix + span['text']}
 
 
+def focused_nli_premise(claim: str, document: dict) -> dict:
+    """Versioned diagnostic: shortest source window with near-maximal term cover.
+
+    Selection never reads NLI probabilities or gold labels. The legacy premise
+    and its benchmark scores remain unchanged.
+    """
+    passage = document['text']
+    chunks = [(m.start(), m.end()) for m in re.finditer(r'[^.!?\n]+(?:[.!?]+|$)', passage)
+              if m.group().strip()]
+    if not chunks:
+        return nli_premise(claim, document)
+    stop = {'the', 'and', 'that', 'with', 'from', 'this', 'which', 'were', 'was',
+            'are', 'for', 'his', 'her', 'its', 'have', 'has', 'had', 'into', 'after'}
+    terms = {fold(t) for t in TOKEN.findall(claim) if len(t) > 2} - stop
+    numbers = set(NUMBER.findall(claim))
+    title = document.get('title', '').strip()
+    title_terms = {fold(t) for t in TOKEN.findall(title)}
+    title_numbers = set(NUMBER.findall(title))
+    candidates = []
+    for i in range(len(chunks)):
+        for j in range(i, min(i + 3, len(chunks))):
+            start, end = chunks[i][0], chunks[j][1]
+            if end - start > 1100:
+                break
+            text = passage[start:end].strip()
+            present = title_terms | {fold(t) for t in TOKEN.findall(text)}
+            cover = len(terms & present) + 2 * len(numbers & (title_numbers | set(NUMBER.findall(text))))
+            candidates.append((cover, end - start, start, end, text))
+    best = max(candidate[0] for candidate in candidates)
+    chosen = min((candidate for candidate in candidates if candidate[0] >= best - 1),
+                 key=lambda candidate: (candidate[1], -candidate[0], candidate[2]))
+    prefix = title.rstrip('. ') + '. ' if title else ''
+    return {'start': chosen[2], 'end': chosen[3], 'text': chosen[4],
+            'premise': prefix + chosen[4], 'coverage': chosen[0],
+            'max_coverage': best, 'protocol': 'focused-span-v3'}
+
+
 def joint_nli_premise(claim: str, documents: list[dict], tokenizer, max_tokens: int = 512) -> dict:
     """Choose complete, claim-relevant sentence windows from every cited source.
 

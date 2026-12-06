@@ -87,6 +87,10 @@ def main():
     controlled.add_argument('--input', type=Path, required=True)
     controlled.add_argument('--output', type=Path, required=True)
     controlled.add_argument('--manual', action='store_true', required=True)
+    controlled_run = sub.add_parser('controlled-run')
+    controlled_run.add_argument('--input', type=Path, required=True)
+    controlled_run.add_argument('--output', type=Path, required=True)
+    controlled_run.add_argument('--manual', action='store_true', required=True)
     rag = sub.add_parser('ragtruth')
     rag.add_argument('--count', type=int, default=50)
     rag.add_argument('--manual', action='store_true', required=True)
@@ -94,6 +98,13 @@ def main():
     rag_score.add_argument('--predictions', type=Path, required=True)
     rag_score.add_argument('--output', type=Path, required=True)
     rag_score.add_argument('--manual', action='store_true', required=True)
+    rag_dev = sub.add_parser('ragtruth-dev')
+    rag_dev.add_argument('--output', type=Path, required=True)
+    rag_dev.add_argument('--per-group', type=int, default=10)
+    rag_dev.add_argument('--manual', action='store_true', required=True)
+    eval_v3 = sub.add_parser('evaluator-v3-replay')
+    eval_v3.add_argument('--run-id', required=True)
+    eval_v3.add_argument('--manual', action='store_true', required=True)
     annotation = sub.add_parser('annotate-export')
     annotation.add_argument('--run-id', required=True)
     annotation.add_argument('--reviewers', type=int, default=2)
@@ -194,11 +205,26 @@ def main():
         elif args.command == 'controlled-build':
             from .controlled import build
             print(build(args.input, args.output, cfg))
+        elif args.command == 'controlled-run':
+            from .controlled_run import run as run_controlled
+            from .gpu import exclusive
+            with exclusive():
+                summary = run_controlled(args.input, args.output, cfg)
+            print({'output': str(args.output), 'examples': summary['examples'],
+                   'source_claims': summary['source_claims']})
         elif args.command == 'ragtruth':
             analysis.ragtruth(cfg, args.count)
         elif args.command == 'ragtruth-score':
             from . import ragtruth_eval
             print(ragtruth_eval.run(args.predictions, args.output))
+        elif args.command == 'ragtruth-dev':
+            from .ragtruth_dev import run as run_ragtruth_dev
+            report = run_ragtruth_dev(args.output, cfg, per_group=args.per_group)
+            print({'output': str(args.output), 'cases': len(report['cohort'])})
+        elif args.command == 'evaluator-v3-replay':
+            from .evaluator_v3 import replay
+            result = replay(args.run_id)
+            print({'output': result['output'], 'questions': result['questions']})
         else:
             result = analysis.process_run(args.command, args.run_id, cfg)
             if args.command == 'partial-report':

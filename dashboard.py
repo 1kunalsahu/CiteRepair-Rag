@@ -52,7 +52,26 @@ with st.expander('Manual one-question demo (never runs on startup)'):
                 st.text(value['answer'])
                 st.json(value['decisions'])
             st.download_button('Download demo trace', path.read_bytes(), path.name, 'application/json')
-runs = sorted(p.parent.name for p in (ROOT / 'results').glob('*/manifest.json'))
+controlled_path = ROOT / 'results/controlled-fever-dev-25-v3-run/summary.json'
+if controlled_path.exists():
+    controlled = read_json(controlled_path)
+    st.subheader('Controlled FEVER development comparison')
+    st.info('Machine-generated citation and claim corruptions from published FEVER development '
+            'evidence. These pooled independent-NLI proxy values are separate from natural ASQA '
+            'and cannot be used as final research results.')
+    st.caption(f"{controlled['source_claims']} published supported source claims; "
+               f"{controlled['examples']} controlled variants. Evidence budget: at most two documents.")
+    controlled_rows = [{'Method': row['method'], 'Faithfulness': row['faithfulness'],
+                        'UCR': row['ucr'], 'Citation F1': row['citation_f1']}
+                       for row in controlled['primary']]
+    st.dataframe(controlled_rows, hide_index=True, width='stretch',
+                 alt='Three prespecified proxy metrics for the controlled FEVER development variants')
+    with st.expander('Controlled decision diagnostics'):
+        st.json({row['method']: {'states': row['states'],
+                                'edit_gate_reasons': row['edit_gate_reasons']}
+                 for row in controlled['primary'] if row['method'].startswith('EACR_')})
+runs = sorted(p.parent.name for p in (ROOT / 'results').glob('*/manifest.json')
+              if 'run_mode' in read_json(p))
 if not runs:
     st.info('No recorded runs yet. See docs/experiments/EXPERIMENT_EXECUTION_GUIDE.md.')
 else:

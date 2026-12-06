@@ -16,12 +16,14 @@ def rates(tp, fp, fn):
             'tp': tp, 'fp': fp, 'fn': fn}
 
 
-def score(rows, predictions, source_task=None):
-    by_id = {str(row['id']): row for row in rows if row['split'] == 'test'}
+def score(rows, predictions, source_task=None, split='test'):
+    if split not in ('train', 'test'):
+        raise ValueError('Unknown RAGTruth split')
+    by_id = {str(row['id']): row for row in rows if row['split'] == split}
     if len({str(item['id']) for item in predictions}) != len(predictions):
         raise ValueError('Duplicate prediction ID')
     if not predictions or any(str(item['id']) not in by_id for item in predictions):
-        raise ValueError('Predictions must cover known RAGTruth test IDs')
+        raise ValueError(f'Predictions must cover known RAGTruth {split} IDs')
     groups = {'overall': []}
     for prediction in predictions:
         gold = by_id[str(prediction['id'])]

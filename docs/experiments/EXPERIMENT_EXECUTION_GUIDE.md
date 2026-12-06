@@ -1,5 +1,22 @@
 # Manual experiment execution guide
 
+## Controlled FEVER development and evaluator audit (2026-12-06)
+
+The user authorized the bounded controlled development experiment and RAGTruth **train** validation. The executed controlled cohort is derived from 25 published FEVER paper-development SUPPORTS claims with at most two documents per case. Its entity, date, number, negation and relation changes are machine-generated and dual-verifier screened; they are not human REFUTES labels. The original FEVER paper-test split and untouched ASQA final cohort are excluded from method selection. The controlled outputs, checkpoint, independent-proxy metrics and per-claim decisions are stored separately under `results/controlled-fever-dev-25-v3-run/`. The source `results/controlled-fever-dev-25-v2.json` is an ignored, locally generated development dataset. A previous incomplete controlled run remains diagnostic and must not be reported as complete.
+
+Reproduction on the same pinned local data and CUDA environment requires an explicit shell command; no setup or dashboard action runs it automatically:
+
+```powershell
+. .\scripts\Initialize-Gpu.ps1
+& .\.venv\Scripts\python.exe -m citerepair.cli fever-controlled-source --output data\public\fever\controlled-source-dev-100.json --limit 100 --manual
+& .\.venv\Scripts\python.exe -m citerepair.cli controlled-build --input data\public\fever\controlled-source-dev-25.json --output results\controlled-fever-dev-25-v2.json --manual
+& .\.venv\Scripts\python.exe -m citerepair.cli controlled-run --input results\controlled-fever-dev-25-v2.json --output results\controlled-fever-dev-25-v3-run --manual
+& .\.venv\Scripts\python.exe -m citerepair.cli ragtruth-dev --output results\ragtruth-development-v1.json --per-group 10 --manual
+& .\.venv\Scripts\python.exe -m citerepair.cli evaluator-v3-replay --run-id eacr-pilot-dev-10-v2 --manual
+```
+
+The stratified 25-source subset is recorded in `data/public/fever/controlled-source-dev-25.json` with source IDs and selection provenance. Its generation from the 100-source candidate list is not automatic in the runner; preserve that file to reproduce the exact cohort. `controlled-build` writes screening probabilities and corruption metadata. `controlled-run` writes a source/config/code-hashed manifest, atomic per-example JSON checkpoints and a pooled three-metric summary; the same command resumes compatible completed examples. Any source/config/dataset change requires a new output directory. The final experimental single-source arm is named `EACR_SINGLE_SOURCE_EXPERIMENTAL` and must not be confused with the four conservative EACR variants. The RAGTruth command samples ten source-disjoint train responses per stratum (clean, unsupported, contradicted, implicit_true), stores the sampled IDs and sentence-overlap diagnostics, and never reads the test split for prediction. The evaluator replay writes a distinct `independent-evaluator-v3/` folder and never overwrites the legacy ten-question metrics. These commands can take minutes of sequential CUDA inference and require roughly 3 GB of Ollama VRAM plus transient Hugging Face allocations; actual sampled telemetry is in the result archive. Never automatically launch a larger ASQA or final-cohort run.
+
 ## Completed EACR development pilot and future manual execution (2026-12-06)
 
 The user-authorized `eacr-pilot-dev-10-v2` completed 10/10 questions after a quote-validation fix. The old `eacr-pilot-dev-10` remains partial at 9/10 and must not be resumed under changed source. Nine old original answers were hash-verified and reused; the failed question's answer was regenerated because its answer event was not checkpoint-bound. Reports and per-question diagnostics are in `results/eacr-pilot-dev-10-v2/`; see `EACR_PILOT_ANALYSIS.md` in the repository root. These are independent-NLI development proxy results, not final or official ALCE metrics. FEVER dev/test verification and the FEVER-only isotonic map are complete, but the pilot manifest has `calibration: null` and `critic_calibration: null`.

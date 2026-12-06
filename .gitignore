@@ -12,3 +12,4 @@ tmp/
 *.lock.tmp
 third_party/ALCE/
 third_party/RAGTruth/
+EACR_CONTROLLED_EXPERIMENT_RESULTS.zip
