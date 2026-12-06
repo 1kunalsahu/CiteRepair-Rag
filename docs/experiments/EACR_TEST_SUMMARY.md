@@ -1,0 +1,7 @@
+# EACR quote-reliability validation, 6 December 2026
+
+Command: `& .\.venv\Scripts\python.exe -m pytest -q` from the project root. Result before the authorized pilot: **126 passed, 0 failed** in 20.38 seconds. New synthetic regressions cover exact source-span recovery, whitespace/Unicode normalization, invalid span IDs, punctuation and word mutation rejection, two-attempt exhaustion to uncertain, and recovery on the second attempt. Existing synthetic tests cover claim preservation, correction reverification, checkpoint integrity and other project modules.
+
+The separately authorized ten-question ASQA development pilot completed **10/10**, failed **0** under `eacr-pilot-dev-10-v2`. This is an execution/reliability result, not a unit test or a safe-edit effectiveness result. Its measured metrics and limitations are in `EACR_PILOT_ANALYSIS.md` at the repository root. The untouched final cohort and 50-question development benchmark were not executed.
+
+Final post-report run of the same full synthetic suite: **126 passed, 0 failed** in 17.18 seconds. Streamlit AppTest opened the dashboard and selected the completed EACR pilot with **zero app exceptions**; it displayed exactly the three primary cards (46.4% Faithfulness, 53.6% UCR, 61.9% Citation F1 for the selected EACR Full arm) and the EACR abstention diagnostic expander. Editor problem checks found no errors in the edited Python files.

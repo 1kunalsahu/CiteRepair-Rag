@@ -1,5 +1,15 @@
 # Tasks
 
+## 2026-12-06 authorized EACR pilot recovery
+
+- [x] Diagnose the stored 9/10 pilot failure from its actual local-Qwen response: punctuation was inserted inside a claimed source quote.
+- [x] Require stable selected-span IDs, exact original-source offsets and safe whitespace/Unicode normalization; reject unverifiable quotes, retry once and then record uncertain abstention.
+- [x] Run 126 synthetic unit/integration tests and the newly authorized development pilot under a new source-hashed run ID; verify 10/10 coverage and generate pooled primary reports.
+- [x] Inspect authentic FEVER dev/test confusion matrices and the development isotonic map; verify the EACR pilot did not use the FEVER calibration configuration.
+- [x] Export the complete review archive, diagnostics, research analysis and updated dashboard/status documentation.
+- [ ] Independently validate local-Qwen verdicts and actual EACR content-edit safety on appropriate public or separately labeled development data. FEVER support labels alone cannot certify safe ASQA correction/removal.
+- [ ] Manually run the separate 50-question development comparison and later the untouched final cohort only after protocol review. These were not authorized for this turn.
+
 ## 2026-12-05 EACR/public-label phase
 
 ### 2026-12-06 recovery checkpoint

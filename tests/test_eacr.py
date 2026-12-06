@@ -48,8 +48,8 @@ def test_local_critic_quote_must_be_verbatim_and_source_known():
     docs = [{'id': 1, 'text': 'Ada founded Atlas in 1991.'}]
     valid = {'state': 'SUPPORTED_WRONG_CITATION',
              'evidence': [{'doc': 1, 'quote': 'Ada founded Atlas in 1991.'}]}
-    assert validate_local_critic(valid, docs) == valid
-    with pytest.raises(ValueError, match='verbatim'):
+    assert validate_local_critic(valid, docs)['evidence'][0]['source_start'] == 0
+    with pytest.raises(ValueError, match='recoverable'):
         validate_local_critic({'state': 'SUPPORTED_WRONG_CITATION',
                                'evidence': [{'doc': 1, 'quote': 'Ada founded Atlas in 1992.'}]}, docs)
 
@@ -75,12 +75,60 @@ def test_local_critic_requires_structured_verbatim_evidence():
             assert purpose == 'eacr_local_critic'
             assert 'Current citations' in prompt
             assert schema['properties']['state']['enum']
-            return '{"state":"SUPPORTED_WRONG_CITATION","evidence":[{"doc":1,"quote":"Ada founded Atlas in 1991."}]}'
+            return '{"state":"SUPPORTED_WRONG_CITATION","evidence":[{"doc":1,"span_id":1,"quote":"Ada founded Atlas in 1991."}]}'
 
     item = SimpleNamespace(text='Ada founded Atlas in 1991.', atoms=['Ada founded Atlas in 1991.'], citations=[2])
     result = local_critic(item, [{'id': 1, 'title': 'Atlas', 'text': 'Ada founded Atlas in 1991.'}], FakeLLM())
     assert result['verdict']['state'] == 'SUPPORTED_WRONG_CITATION'
     assert result['selected_spans'][0]['selection']['text'] == 'Ada founded Atlas in 1991.'
+    assert result['verdict']['evidence'][0]['source_quote'] == 'Ada founded Atlas in 1991.'
+
+
+def test_quote_recovery_allows_only_whitespace_and_unicode_normalization():
+    source = 'Anaï s Nin wrote Delta of Venus.\n  It was published later.'
+    docs = [{'id': 1, 'text': source}]
+    spans = [{'span_id': 1, 'doc': 1, 'selection': {'start': 0, 'end': len(source)}}]
+    value = {'state': 'SUPPORTED_WRONG_CITATION', 'evidence': [
+        {'doc': 1, 'span_id': 1, 'quote': 'Anaï s Nin wrote Delta of Venus.  It was published later.'}]}
+    verified = validate_local_critic(value, docs, spans)['evidence'][0]
+    assert source[verified['source_start']:verified['source_end']] == verified['source_quote']
+    assert verified['source_quote'] == source
+    with pytest.raises(ValueError, match='recoverable'):
+        validate_local_critic({'state': 'SUPPORTED_WRONG_CITATION', 'evidence': [
+            {'doc': 1, 'span_id': 1, 'quote': 'Anaï s Nin wrote Delta of Venus. It was published early.'}]}, docs, spans)
+    with pytest.raises(ValueError, match='span ID'):
+        validate_local_critic({'state': 'SUPPORTED_WRONG_CITATION', 'evidence': [
+            {'doc': 1, 'span_id': 2, 'quote': source}]}, docs, spans)
+
+
+def test_malformed_critic_quote_retries_then_abstains_without_edit():
+    class FakeLLM:
+        calls = 0
+        def chat(self, prompt, schema, purpose):
+            self.calls += 1
+            return '{"state":"CONTRADICTED","evidence":[{"doc":1,"span_id":1,"quote":"Ada founded Atlas in the. 1992"}]}'
+
+    llm = FakeLLM()
+    item = claim()
+    result = local_critic(item, [{'id': 1, 'text': 'Ada founded Atlas in 1992.'}], llm)
+    assert llm.calls == 2
+    assert result['verdict'] == {'state': 'UNCERTAIN', 'evidence': []}
+    assert len(result['invalid_attempts']) == 2
+    assert result['fallback_reason'] == 'unverifiable_local_critic_quote'
+
+
+def test_second_structured_attempt_recovers_exact_source_offsets():
+    class FakeLLM:
+        calls = 0
+        def chat(self, prompt, schema, purpose):
+            self.calls += 1
+            quote = 'Ada founded Atlas in the. 1992' if self.calls == 1 else 'Ada founded Atlas in 1992.'
+            return '{"state":"CONTRADICTED","evidence":[{"doc":1,"span_id":1,"quote":"' + quote + '"}]}'
+
+    result = local_critic(claim(), [{'id': 1, 'text': 'Ada founded Atlas in 1992.'}], FakeLLM())
+    assert result['attempts'] == 2
+    assert len(result['invalid_attempts']) == 1
+    assert result['verdict']['evidence'][0]['source_quote'] == 'Ada founded Atlas in 1992.'
 
 
 def test_claim_specific_recovery_and_corrobated_minimal_correction():

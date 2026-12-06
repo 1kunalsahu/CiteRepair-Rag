@@ -1,5 +1,8 @@
 # Design decisions
 
+38. Version EACR quote validation as `bounded-evidence-edit-v2-verified-quotes` in run provenance. A local verdict must identify a selected span and recover one exact source substring; only whitespace/NFKC differences are tolerated. Retry malformed structured evidence once, then abstain uncertain while preserving the claim. Do not catch model/GPU execution errors as evidence uncertainty. Keep the historical partial run unchanged and use hash-verified answer reuse in a fresh run.
+39. FEVER's development-fitted isotonic support map stays separate from EACR ASQA edit decisions. The authorized development pilot uses the existing fixed thresholds, with `calibration` and `critic_calibration` both null. A small pilot tie and zero content edits do not justify changing selectors, metric thresholds or safe-edit gates; preserve the untouched final cohort.
+
 36. Implement EACR edit arms only as explicitly manual, versioned `bounded-evidence-edit-v1` variants. Two independent explicit conflicts plus two verbatim local-Qwen quotes are necessary but not a truth label. A direct support anchor vetoes edits; one-number functional correction requires repair-NLI reverification; a single removal requires another supported answer claim. Unchanged claims retain exact text, and corrected claims receive new independent evaluator probabilities. All unhandled cases abstain. Public FEVER/RAGTruth labels must not be misrepresented as ASQA safe-edit adjudications.
 37. Keep the predeclared ASQA final cohort untouched during development. The read-only FEVER/RAGTruth audit and synthetic controls do not consume public calibration or research-run authorization. Retain historical result files and use a new run ID when code or configuration hashes change.
 

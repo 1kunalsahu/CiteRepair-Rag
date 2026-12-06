@@ -73,7 +73,8 @@ else:
     if any(name.startswith('EACR_') for name in manifest['methods']):
         st.info('EACR arms are experimental. Numeric correction and corroborated-conflict removal '
                 'are narrowly gated and have not been validated for ASQA safe editing. '
-                'Public FEVER/RAGTruth checks and manual development comparisons remain pending.')
+                'FEVER public-label verification is a separate protocol; its support map is not '
+                'an ASQA safe-removal calibration. Check the run manifest for actual calibration use.')
     if run in ('benchmark-v7-50', 'critic-dev-20'):
         st.caption('Historical verifier protocol: these immutable results precede the unrelated-evidence '
                    'critic gate correction. Rerun under a new ID before comparing revised methods.')
@@ -176,6 +177,19 @@ else:
                                'original citations': claim['citations'], 'repaired citations': decision['citations']})
         st.dataframe(claim_rows, hide_index=True, width='stretch',
                      alt='Claim labels with original and repaired source references')
+        if raw_method.startswith('EACR_'):
+            with st.expander('EACR evidence and abstention diagnostics'):
+                st.dataframe([{'claim_id': claim['id'],
+                               'evidence_state': decision['eacr']['state'],
+                               'edit_outcome': decision['eacr'].get('edit_outcome', 'citation_only'),
+                               'edit_reason': decision['eacr'].get('edit_reason'),
+                               'local_verdict': decision['eacr']['local_critic']['verdict']['state'],
+                               'quote_retries': decision['eacr']['local_critic']['attempts'] - 1,
+                               'invalid_quotes': len(decision['eacr']['local_critic']['invalid_attempts']),
+                               'uncertain_fallback': bool(decision['eacr']['local_critic'].get('fallback_reason'))}
+                              for claim, decision in zip(result['initial']['claims'], decisions, strict=True)],
+                             hide_index=True, width='stretch',
+                             alt='Evidence states, edit outcomes and quote-validation abstentions for stored claims')
         if any('critic' in decision for decision in decisions):
             with st.expander('Critic validation diagnostics'):
                 st.dataframe([{'claim_id': claim['id'], 'category': decision['critic']['category'],

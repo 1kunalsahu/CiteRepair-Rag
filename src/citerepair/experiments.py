@@ -167,7 +167,7 @@ def run(cfg, dataset='asqa', count=1, methods=None, operating_mode='citation-onl
         provenance = {'config': cfg, 'dataset': dataset, 'dataset_sha256': sha, 'model_digest': model['digest'], 'hf_models': read_json(ROOT / 'models' / 'manifest.json'), 'source_sha256': code_digest(), 'methods': methods, 'operating_mode': operating_mode, 'run_mode': run_mode, 'question_ids': [r['id'] for r in rows], 'answer_reuse_source': reuse_answers_from,
                       'evaluator_protocol': 'title-aware-span-nli-v2',
                       'critic_protocol': 'explicit-conflict-anchor-v2' if 'SCCR_CRITIC_EXPERIMENTAL' in methods else None,
-                      'eacr_protocol': 'bounded-evidence-edit-v1' if set(methods) & set(EACR_METHODS) else None,
+                      'eacr_protocol': 'bounded-evidence-edit-v2-verified-quotes' if set(methods) & set(EACR_METHODS) else None,
                       'cohort_file_sha256': file_digest(question_ids_file) if question_ids_file else None,
                       'critic_calibration_sha256': file_digest(cfg['critic_calibration']) if cfg.get('critic_calibration') else None}
         answer_records = reusable_answers(reuse_answers_from, provenance, ROOT) if reuse_answers_from else {}

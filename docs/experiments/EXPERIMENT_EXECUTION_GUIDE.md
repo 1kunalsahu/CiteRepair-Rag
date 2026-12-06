@@ -1,8 +1,23 @@
 # Manual experiment execution guide
 
+## Completed EACR development pilot and future manual execution (2026-12-06)
+
+The user-authorized `eacr-pilot-dev-10-v2` completed 10/10 questions after a quote-validation fix. The old `eacr-pilot-dev-10` remains partial at 9/10 and must not be resumed under changed source. Nine old original answers were hash-verified and reused; the failed question's answer was regenerated because its answer event was not checkpoint-bound. Reports and per-question diagnostics are in `results/eacr-pilot-dev-10-v2/`; see `EACR_PILOT_ANALYSIS.md` in the repository root. These are independent-NLI development proxy results, not final or official ALCE metrics. FEVER dev/test verification and the FEVER-only isotonic map are complete, but the pilot manifest has `calibration: null` and `critic_calibration: null`.
+
+For a repeat under **unchanged source/configuration**, initialize the NVIDIA UUID and use the exact stored run settings. `--resume` verifies completed files and skips all ten; it never recomputes completed results:
+
+```powershell
+. .\scripts\Initialize-Gpu.ps1
+& .\.venv\Scripts\python.exe -m citerepair.cli run --mode pilot --start 70 --count 10 --methods UNCHANGED SCR NCR CECR MEGCR SCCR EACR_CITATION EACR_CRITIC_REMOVE EACR_CRITIC_REPAIR EACR_FULL --operating-mode citation+critic --manual --run-id eacr-pilot-dev-10-v2 --reuse-answers-from eacr-pilot-dev-10 --resume
+& .\.venv\Scripts\python.exe -m citerepair.cli report --run-id eacr-pilot-dev-10-v2 --manual
+& .\.venv\Scripts\python.exe -m streamlit run .\dashboard.py
+```
+
+The run uses Qwen3-4B Q4 on the pinned CUDA server, one heavy model at a time, 4,096 context and 128 prompt batch tokens; the completed ten-question run stored 167.15 seconds of mixed cached/uncached end-to-end latency, not a cold-run estimate. The report writes `primary_metrics.csv`/`.json` and diagnostic figures. Its primary metrics are only Faithfulness, UCR and Citation F1. If source/config changes, use another run ID and `--reuse-answers-from eacr-pilot-dev-10-v2` for separately verified answers; never bypass manifest integrity. Run the 50-question development and untouched final cohort commands below only by a new explicit manual decision. The FEVER public-label commands below are already complete on this machine; repeat them only for a new protocol, model or dataset revision.
+
 ## EACR/public-label protocol (manual research only; 2026-12-05)
 
-Run commands from the project root in PowerShell. Initialize every new shell with `. .\scripts\Initialize-Gpu.ps1`; start the dedicated CUDA Ollama server with `& .\scripts\Start-OllamaCuda.ps1` in its own initialized shell before any ASQA experiment. Verify logs and full GPU placement with `ollama ps`. The `fever-validate` and controlled-build commands use the pinned CUDA NLI models sequentially. None of the commands below is launched by setup, tests or dashboard startup. No new ASQA pilot or public calibration was executed while preparing this guide.
+Run commands from the project root in PowerShell. Initialize every new shell with `. .\scripts\Initialize-Gpu.ps1`; start the dedicated CUDA Ollama server with `& .\scripts\Start-OllamaCuda.ps1` in its own initialized shell before any ASQA experiment. Verify logs and full GPU placement with `ollama ps`. The `fever-validate` and controlled-build commands use the pinned CUDA NLI models sequentially. None of the commands below is launched by setup, tests or dashboard startup. FEVER validation/calibration and the ten-question EACR development pilot were subsequently run under explicit user authorization, as documented above.
 
 The official [FEVER label files](https://fever.ai/dataset/fever.html) and 2017 `wiki-pages.zip` were already downloaded to ignored `data/public/fever/`; avoid downloading them again. For a clean machine only, use `curl.exe -fL -o data\public\fever\train.jsonl https://fever.ai/download/fever/train.jsonl` and analogous `paper_dev.jsonl`, `paper_test.jsonl`, and `wiki-pages.zip` URLs. The wiki archive is approximately 1.6 GB compressed; extracted gold pages, labels, cache and logs require additional disk. The existing [RAGTruth files](https://github.com/ParticleMedia/RAGTruth) are under ignored `data/ragtruth/`. Confirm local hashes/counts and re-extract official gold evidence without inference:
 
@@ -38,7 +53,7 @@ For a **new, manually initiated** ten-question ASQA EACR pilot on development qu
 & .\.venv\Scripts\python.exe -m citerepair.cli report --run-id eacr-pilot-dev-10 --manual
 ```
 
-This writes `results/eacr-pilot-dev-10/manifest.json`, `checkpoint.json`, per-question traces, and a clearly labeled pooled three-metric report. It generates new original answers because these questions were not part of the stored first-70 runs; do not reuse answer logs from unrelated IDs. The ASQA smoke ledger is untouched. This is an estimated multi-minute local 6 GB GPU run, **not** an authorized automatic test. Resume by repeating the exact `run` command with `--resume` before generating the report; changed code/configuration requires a new run ID. EACR edits are experimental, limited to corroborated single-number corrections or one guarded removal, and have no measured safe-edit accuracy. Inspect edit traces and completeness before drawing conclusions.
+This historical command created `results/eacr-pilot-dev-10/manifest.json`, `checkpoint.json` and nine completed question traces before the quote-verification failure. Preserve it as a partial result. The later user-authorized recovery completed under `eacr-pilot-dev-10-v2` using the command at the top of this guide. The ASQA smoke ledger was untouched. Changed code/configuration requires a new run ID; do not resume the old run across its source hash. EACR edits are experimental, limited to corroborated single-number corrections or one guarded removal, and have no measured safe-edit accuracy. Inspect edit traces and completeness before drawing conclusions.
 
 For a separate 50-question manual development comparison, use questions 80-129:
 
@@ -67,7 +82,7 @@ Do **not** execute the final command yet: it would consume the held-out cohort b
 & .\.venv\Scripts\python.exe -m streamlit run .\dashboard.py
 ```
 
-`EACR_CRITIC_REMOVE`, `EACR_CRITIC_REPAIR` and `EACR_FULL` are reserved CLI names that currently raise a clear validation error. There is no honest executable command for those arms until claim-specific recovery, **validation of** local Qwen evidence-span verdicts, calibrated safe-edit gates, correction reverification and completeness validation are implemented. No paper result should be generated from them meanwhile.
+`EACR_CRITIC_REMOVE`, `EACR_CRITIC_REPAIR` and `EACR_FULL` are implemented, manual-only experimental arms. They execute conservative edit gates and may abstain on all claims, as they did in the completed ten-question development pilot. Their safe-edit effectiveness remains unvalidated; do not insert pilot metrics into final paper results.
 
 ## Benchmark-v6 recovery and separate experimental critic (manual only)
 

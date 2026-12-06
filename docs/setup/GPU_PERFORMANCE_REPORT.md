@@ -1,5 +1,9 @@
 # RTX 4050 CUDA performance report
 
+## 2026-12-06 authorized EACR development pilot
+
+`results/eacr-pilot-dev-10-v2` completed ten preselected ASQA development questions with 156 approximately one-second GPU telemetry samples. Sampled maxima: 97% utilization, 2,912 MiB allocated VRAM of 6,141 MiB, 64 °C and 78.68 W. The dedicated Ollama server log for this interval shows the RTX 4050 UUID `GPU-08428519-db5c-4b58-28d1-a48c5e10ebc8`, CUDA backend, disabled Vulkan/AMD visibility, Qwen3-4B 37/37 layers offloaded and CUDA-only inference. There is no evidence of CPU or AMD model inference; telemetry sampling can miss short peaks. The stored 167.15-second total and 16.72-second mean are mixed cached/uncached end-to-end question latencies: nine original answers were reused and one regenerated. They are not cold generation throughput or a batch/context optimum. The 4,096 context / 1,536 output / 128 prompt-batch configuration remained fixed; no tuning sweep was performed. See [pilot analysis](../../EACR_PILOT_ANALYSIS.md).
+
 ## 2026-12-06 public-label diagnostic continuation
 
 The synthetic pinned-model diagnostic in `scripts/diagnose_nli.py` ran on the selected RTX 4050 as `cuda:0`. It checked the configured NLI label mapping, premise/hypothesis order, raw logits and softmax for exact support, paraphrase, numerical, entity, temporal and negation examples. A read-only `nvidia-smi -L` recheck returned UUID `GPU-08428519-db5c-4b58-28d1-a48c5e10ebc8`; `ollama ps` showed no currently loaded model, so no new Ollama placement assertion is made. The stored Resident Evil 7 trace remains a contextual false negative with 0.018302 repair-NLI entailment despite a near-verbatim supporting span. This diagnostic did not rerun that benchmark question, measure a throughput optimum, or execute public-label calibration. No new VRAM peak or generation-speed measurement was collected in this continuation; the prior measurements below remain the latest actual telemetry.

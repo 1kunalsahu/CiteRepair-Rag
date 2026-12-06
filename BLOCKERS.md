@@ -1,5 +1,11 @@
 # Blockers and limitations
 
+## 2026-12-06 post-pilot empirical limits
+
+- `eacr-pilot-dev-10-v2` completed 10/10, but all 28 EACR content-edit decisions abstained. Faithfulness and UCR match unchanged RAG; correction accuracy, safe-removal precision and answer-completeness behavior under actual edits remain unmeasured. This is a research limitation, not an execution failure.
+- FEVER public-label development/test verification and an isotonic support map are complete. The map is not a safe-removal calibration, and the pilot manifest records no calibration input. RAGTruth span evaluation, local-Qwen verdict validation and the untouched final cohort remain pending. Do not treat FEVER test or this ASQA pilot as threshold-tuning data.
+- The previous `eacr-pilot-dev-10` stays partial (9/10) by design; do not overwrite it or bypass its source-hash integrity. The corrected run uses `eacr-pilot-dev-10-v2`.
+
 ## 2026-12-06 EACR empirical limits
 
 - Four manual-only EACR variants are implemented with conservative synthetic-tested gates. No FEVER calibration, RAGTruth detection evaluation or ASQA EACR pilot was run automatically; their actual accuracy and removal/correction safety are unknown. FEVER SUPPORTS/REFUTES labels and RAGTruth spans cannot be relabeled as human judgments of safe ASQA sentence removal. The local Qwen quote-grounded verdict has structural checks but no measured accuracy on public labels.
