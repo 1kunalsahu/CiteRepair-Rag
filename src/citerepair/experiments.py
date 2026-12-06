@@ -8,7 +8,7 @@ from .data import load
 from .gpu import exclusive, Telemetry
 from .models import Ollama
 from .pipeline import run_question
-from .repair import METHODS, CORE_METHODS, BASELINES
+from .repair import METHODS, CORE_METHODS, BASELINES, EACR_METHODS
 
 
 def reusable_answers(source_run_id, provenance, root=ROOT):
@@ -18,14 +18,16 @@ def reusable_answers(source_run_id, provenance, root=ROOT):
     source = root / 'results' / source_run_id
     old = read_json(source / 'manifest.json')
     state = read_json(source / 'checkpoint.json')
-    # Answer prompts do not depend on method, operating mode or critic action.
+    # Answer prompts do not depend on method, operating mode, critic action or
+    # the EACR citation selector; full prompts are still byte-compared later.
     # Every reused prompt is compared byte-for-byte during run_question.
     fields = ('dataset', 'dataset_sha256', 'model_digest', 'hf_models',
               'run_mode', 'question_ids')
     if any(old[key] != provenance[key] for key in fields):
         raise ValueError('Answer reuse requires identical data, model and question IDs')
     def generation_config(config):
-        return {key: value for key, value in config.items() if key not in ('critic_action', 'critic_calibration')}
+        return {key: value for key, value in config.items()
+                if key not in ('critic_action', 'critic_calibration', 'eacr_selector')}
     if generation_config(old['config']) != generation_config(provenance['config']):
         raise ValueError('Answer reuse requires identical generation and retrieval configuration')
     records = {}
@@ -97,8 +99,16 @@ def reserve_smoke(rows, dataset_sha, root=ROOT):
         write_json(ledger, data)
 
 
-def run(cfg, dataset='asqa', count=1, methods=None, operating_mode='citation-only', run_mode='smoke', manual=False, run_id='smoke', resume=False, reuse_answers_from=None, start=0):
+def run(cfg, dataset='asqa', count=1, methods=None, operating_mode='citation-only', run_mode='smoke', manual=False, run_id='smoke', resume=False, reuse_answers_from=None, start=0, question_ids_file=None):
     methods = list(dict.fromkeys(['UNCHANGED'] + (methods or CORE_METHODS)))
+    if set(methods) & set(EACR_METHODS) and (run_mode == 'smoke' or not manual):
+        raise ValueError('EACR variants require an explicit manual non-smoke research run')
+    if set(methods) & (set(EACR_METHODS) - {'EACR_CITATION'}) and operating_mode != 'citation+critic':
+        raise ValueError('EACR edit variants require manual citation+critic mode')
+    if question_ids_file and (run_mode == 'smoke' or not manual or dataset != 'asqa'):
+        raise ValueError('Explicit ASQA cohort files require a manual non-smoke run')
+    if question_ids_file and (start != 0 or count not in (1, None)):
+        raise ValueError('A cohort file defines its own questions; omit --start and --count')
     if 'SCCR_CRITIC' in methods and (run_mode == 'smoke' or not manual or operating_mode != 'citation+critic'
                                      or cfg['critic_action'] != 'remove' or 'SCCR' not in methods):
         raise ValueError('SCCR_CRITIC requires a manual non-smoke citation+critic removal run paired with SCCR')
@@ -116,7 +126,13 @@ def run(cfg, dataset='asqa', count=1, methods=None, operating_mode='citation-onl
     if not run_id or any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_' for c in run_id):
         raise ValueError('Run ID must contain only letters, digits, hyphen and underscore')
     rows = load(dataset)
-    if count is not None:
+    if question_ids_file:
+        from .cohort import validate
+        selection = read_json(question_ids_file)
+        if selection.get('dataset_sha256') != file_digest(ROOT / 'data/asqa.json'):
+            raise ValueError('Cohort dataset digest mismatch')
+        rows = validate(selection, rows)
+    elif count is not None:
         if count < 1 or start + count > len(rows):
             raise ValueError('Question count out of range')
         rows = rows[start:start + count]
@@ -149,6 +165,10 @@ def run(cfg, dataset='asqa', count=1, methods=None, operating_mode='citation-onl
         if not model:
             raise ValueError('Required Ollama model not downloaded')
         provenance = {'config': cfg, 'dataset': dataset, 'dataset_sha256': sha, 'model_digest': model['digest'], 'hf_models': read_json(ROOT / 'models' / 'manifest.json'), 'source_sha256': code_digest(), 'methods': methods, 'operating_mode': operating_mode, 'run_mode': run_mode, 'question_ids': [r['id'] for r in rows], 'answer_reuse_source': reuse_answers_from,
+                      'evaluator_protocol': 'title-aware-span-nli-v2',
+                      'critic_protocol': 'explicit-conflict-anchor-v2' if 'SCCR_CRITIC_EXPERIMENTAL' in methods else None,
+                      'eacr_protocol': 'bounded-evidence-edit-v1' if set(methods) & set(EACR_METHODS) else None,
+                      'cohort_file_sha256': file_digest(question_ids_file) if question_ids_file else None,
                       'critic_calibration_sha256': file_digest(cfg['critic_calibration']) if cfg.get('critic_calibration') else None}
         answer_records = reusable_answers(reuse_answers_from, provenance, ROOT) if reuse_answers_from else {}
         if reuse_answers_from:

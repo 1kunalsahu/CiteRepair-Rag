@@ -1,11 +1,13 @@
 from dataclasses import asdict
+from copy import deepcopy
 import json
 import time
 from .claims import segment, render
 from .atomic import extract
 from .models import Ollama, HuggingFace
 from .retrieval import retrieve
-from .repair import build_features, select, verify_joint_selection
+from .repair import build_features, select, verify_joint_selection, EACR_METHODS
+from .eacr import classify_claim, local_critic, recover_evidence, proposed_numeric_correction, quoted_conflict_docs
 from .critic import apply_safeguards
 from .critic_experimental import apply_experimental
 from .evaluation import evaluate
@@ -82,6 +84,13 @@ def run_question(row, cfg, methods, mode, provenance, answer_record=None):
         raise ValueError('Repair and evaluation NLI models must differ')
     eval_pairs = [(nli_premise(atom, d)['premise'], atom) for c in claims for atom in c.atoms for d in docs]
     independent = hf.classify(eval_pairs, cfg['evaluator_model'])
+    eacr_local = None
+    if set(methods) & set(EACR_METHODS):
+        llm.load()
+        try:
+            eacr_local = [local_critic(claim, docs, llm) for claim in claims]
+        finally:
+            llm.unload_all()
     if 'BERTSCORE_INSPIRED' in methods:
         alignment_pairs = [(atom, doc['text']) for claim in claims for atom in claim.atoms for doc in docs]
         alignment = hf.token_alignment(alignment_pairs)
@@ -117,24 +126,99 @@ def run_question(row, cfg, methods, mode, provenance, answer_record=None):
     outputs = {}
     for method in methods:
         method_start = time.perf_counter()
-        decisions = llm_decisions if method == 'LLM_SELECT_INSPIRED' else [select('SCCR' if method in ('SCCR_CRITIC', 'SCCR_CRITIC_EXPERIMENTAL') else method, claim, edge, cfg) for claim, edge in zip(claims, features, strict=True)]
-        if method in ('MEGCR', 'SCCR', 'SCCR_FULL', 'SCCR_LITE', 'SCCR_CRITIC', 'SCCR_CRITIC_EXPERIMENTAL'):
+        selector = (cfg.get('eacr_selector', 'SCCR') if method in EACR_METHODS else
+                    'SCCR' if method in ('SCCR_CRITIC', 'SCCR_CRITIC_EXPERIMENTAL') else method)
+        decisions = llm_decisions if method == 'LLM_SELECT_INSPIRED' else [select(selector, claim, edge, cfg) for claim, edge in zip(claims, features, strict=True)]
+        if method in ('MEGCR', 'SCCR', 'SCCR_FULL', 'SCCR_LITE', 'SCCR_CRITIC', 'SCCR_CRITIC_EXPERIMENTAL') or method in EACR_METHODS:
             decisions = [verify_joint_selection(decision, claim, docs, hf, cfg)
                          for decision, claim in zip(decisions, claims, strict=True)]
-        paired = 'SCCR_CRITIC' in methods or 'SCCR_CRITIC_EXPERIMENTAL' in methods
+        if method in EACR_METHODS:
+            for claim, decision, edges, local in zip(claims, decisions, features, eacr_local, strict=True):
+                decision['eacr'] = classify_claim(claim, decision, edges, docs, cfg)
+                decision['eacr']['protocol'] = 'bounded-evidence-edit-v1'
+                decision['eacr']['local_critic'] = local
+                decision['eacr']['recovery'] = recover_evidence(claim, edges, docs, cfg)
+            if method != 'EACR_CITATION':
+                for claim, decision, local in zip(claims, decisions, eacr_local, strict=True):
+                    state = decision['eacr']
+                    state['edit_outcome'] = 'abstained'
+                    if state['state'] != 'CONTRADICTED' or state.get('lexical_anchor_docs'):
+                        state['edit_reason'] = 'no_corroborated_conflict_or_support_anchor'
+                        continue
+                    quoted = quoted_conflict_docs(claim, state, local, docs)
+                    distinct_quotes = {str(doc.get('source_id') or doc['id']) for doc in docs
+                                       if doc['id'] in quoted & set(state['conflicting_docs'])}
+                    if local['verdict']['state'] != 'CONTRADICTED' or len(distinct_quotes) < 2:
+                        state['edit_reason'] = 'local_critic_lacks_two_quoted_conflicts'
+                        continue
+                    if method in ('EACR_CRITIC_REPAIR', 'EACR_FULL'):
+                        proposal = proposed_numeric_correction(claim, state, local, docs)
+                        if proposal and claim.source.count(claim.text) == 1:
+                            by_id = {doc['id']: doc for doc in docs}
+                            pairs = [(nli_premise(proposal['text'], by_id[doc_id])['premise'], proposal['text'])
+                                     for doc_id in proposal['citations']]
+                            verification = hf.classify(pairs, cfg['nli_model'])
+                            state['correction_reverification'] = verification
+                            if all(p['entailment'] >= cfg['entailment_threshold'] and
+                                   p['contradiction'] <= cfg['contradiction_threshold'] for p in verification):
+                                decision['replacement_claim'] = proposal['text']
+                                decision['citations'] = proposal['citations'][:cfg['max_citations']]
+                                state['edit_outcome'] = 'minimal_numeric_correction'
+                                state['edit_reason'] = proposal['reason']
+                                continue
+                        state['edit_reason'] = 'no_reverified_unique_numeric_correction'
+                    if method in ('EACR_CRITIC_REMOVE', 'EACR_FULL'):
+                        supported_others = sum(other['eacr']['state'].startswith('SUPPORTED_')
+                                               for other in decisions if other is not decision)
+                        removal_candidates = sum(other['eacr']['state'] == 'CONTRADICTED'
+                                                 for other in decisions)
+                        if supported_others and removal_candidates == 1 and len(claims) > 1:
+                            decision['remove_claim'] = True
+                            state['edit_outcome'] = 'removed'
+                            state['edit_reason'] = 'corroborated_conflict_with_answer_completeness_guard'
+                        else:
+                            state['edit_reason'] = 'answer_completeness_or_multiple_conflicts'
+        paired = ('SCCR_CRITIC' in methods or 'SCCR_CRITIC_EXPERIMENTAL' in methods or
+                  bool(set(methods) & set(EACR_METHODS)))
         critic = ((mode == 'citation+critic' and cfg['ablation'] != 'no_hallucination'
+                   and method not in EACR_METHODS
                    and (method in ('SCCR_CRITIC', 'SCCR_CRITIC_EXPERIMENTAL') or not paired)) or method == 'CRITIC_DELETE_INSPIRED')
         critic_action = 'remove' if method == 'CRITIC_DELETE_INSPIRED' else cfg['critic_action']
         if critic:
             decisions = (apply_experimental(claims, decisions, features, docs, hf, cfg)
                          if method == 'SCCR_CRITIC_EXPERIMENTAL' else
                          apply_safeguards(claims, decisions, features, docs, cfg))
-        final = render(initial['answer'], claims, decisions, critic, critic_action)
-        metrics = evaluate(initial['answer'], final, claims, decisions, docs, independent, cfg,
-                           row.get('qa_pairs'), critic and critic_action == 'remove',
+        eacr_removal = method in ('EACR_CRITIC_REMOVE', 'EACR_FULL')
+        final = render(initial['answer'], claims, decisions,
+                       critic or eacr_removal, 'remove' if eacr_removal else critic_action)
+        evaluated_claims = claims
+        evaluated_probabilities = independent
+        if method in EACR_METHODS and any(d.get('replacement_claim') for d in decisions):
+            evaluated_claims = deepcopy(claims)
+            evaluated_probabilities = list(independent)
+            offset = 0
+            for claim, updated, decision in zip(claims, evaluated_claims, decisions, strict=True):
+                if decision.get('replacement_claim'):
+                    updated.text = decision['replacement_claim']
+                    updated.atoms = [updated.text]
+                    pairs = [(nli_premise(updated.text, doc)['premise'], updated.text) for doc in docs]
+                    evaluated_probabilities[offset:offset + len(docs)] = hf.classify(pairs, cfg['evaluator_model'])
+                offset += len(claim.atoms) * len(docs)
+        metrics = evaluate(initial['answer'], final, evaluated_claims, decisions, docs, evaluated_probabilities, cfg,
+                           row.get('qa_pairs'), (critic and critic_action == 'remove') or eacr_removal,
                            row.get('gold_relevant_source_ids'))
+        if evaluated_claims is not claims:
+            original_audit = evaluate(initial['answer'], final, claims, decisions, docs, independent, cfg,
+                                      row.get('qa_pairs'), eacr_removal,
+                                      row.get('gold_relevant_source_ids'))
+            metrics['eacr_original_claim_diagnostics'] = {
+                'supported_claim_retention': original_audit['supported_claim_retention'],
+                'supported_claim_deletion_rate': original_audit['supported_claim_deletion_rate'],
+                'original_supported': original_audit['counts']['supported']}
         metrics['selection_latency_seconds'] = time.perf_counter() - method_start
         outputs[method] = {'answer': final, 'decisions': decisions, 'metrics': metrics,
+                           'eacr_status': 'manual_experimental_unvalidated' if method in EACR_METHODS else None,
                            'critic_flags': [c.id for c, d in zip(claims, decisions) if critic and d['critic']['category'] != 'supported'],
                            'critic_removed': [c.id for c, d in zip(claims, decisions) if critic and d['remove_claim'] and critic_action == 'remove']}
-    return {'id': row['id'], 'question': row['question'], 'initial': initial, 'docs': docs, 'features': features, 'independent_probabilities': independent, 'outputs': outputs, 'mode': mode, 'elapsed_seconds': time.perf_counter() - start, 'provenance': provenance}
+    return {'id': row['id'], 'question': row['question'], 'initial': initial, 'docs': docs, 'features': features, 'independent_probabilities': independent, 'outputs': outputs, 'mode': mode, 'elapsed_seconds': time.perf_counter() - start, 'provenance': provenance,
+            'eacr_local_critic_events': [event for event in llm.events if event.get('purpose') == 'eacr_local_critic']}

@@ -1,5 +1,29 @@
 # Methodology and implementation map
 
+## Proposed EACR extension and implementation boundary
+
+The latest extension proposes `RAG -> contextual atomic claims -> existing SCCR citation repair -> claim-specific evidence recovery -> semantic/exact/entity/number/time/NLI/local-LLM verification -> adaptive claim decision -> minimal correction or safe removal -> supported-claim and answer-completeness checks -> independent evaluation`. The five legacy selectors stay unchanged. All four EACR arms are manual-only and use the same answer and five-document pool. They classify the **original** citation into six evidence states and use sequential local Qwen evidence-span verdicts. Manual development runs may compare CECR and MEGCR selectors with `--eacr-selector`; no default was tuned on v7 outcomes. The quote validator rejects spans absent from the source. A local verdict only corroborates two independent explicit conflicts; it is neither a truth label nor the independent evaluator. Correction is currently limited to one corroborated numeric token in a functional relation, followed by repair-NLI reverification and fresh independent post-edit evaluation. Removal requires at least one other supported answer claim and never follows low entailment alone. Unhandled cases abstain. These operational gates are synthetically tested, **not** empirically validated for safe ASQA editing. See [EACR audit](EACR_PUBLIC_LABELS_AUDIT.md).
+
+```mermaid
+flowchart LR
+ A[Original cited RAG answer] --> B[Contextual atomic claims]
+ B --> C[Legacy SCCR citation selector]
+ C --> D[Claim-specific reranking in shared evidence pool]
+ D --> E[Multisignal verifier and quoted local critic]
+ E --> F{Conservative adaptive decision}
+ F -->|supported| G[Preserve exact claim]
+ F -->|wrong citation| H[Repair citation]
+ F -->|two-source contradiction| I[Single-number correction or guarded removal]
+ F -->|insufficient or uncertain| J[Flag or abstain]
+ I --> K[Repair-NLI reverification and independent post-edit evaluation]
+ G --> L[Independent evaluation]
+ H --> L
+ J --> L
+ K --> L
+```
+
+The [public FEVER protocol](../../src/citerepair/public_protocol.py) uses published single-sentence gold evidence only and a source-disjoint paper-test subset; the [controlled builder](../../src/citerepair/controlled.py) records machine-checked negative provenance separately from natural ASQA/RAGTruth results. RAGTruth `implicit_true` and ambiguous spans are not safe-removal labels. Primary displays retain only Faithfulness, UCR and Citation F1; retention, correction, deletion and completeness belong in diagnostics. Public calibration and edit safety remain unmeasured until manual research runs.
+
 The proposal source [proposal_content.json](proposal_content.json) contains objectives, formulations, methods, metrics and protocols. The rendered proposal includes native Word footnotes, a pipeline diagram and mathematical figures. [DECISIONS.md](../../DECISIONS.md) records operational deviations and limitations.
 
 The prespecified main table has only [Faithfulness, UCR and Citation F1](EVALUATION_METRICS.md). Claims are evaluated against title-aware selected evidence independently of their assigned citations; citation scoring separately checks the assigned minimum sufficient atomic cover. All three are local NLI proxies, not official ALCE or human scores. Citation-only repair and critic flags cannot alter Faithfulness or UCR when claim text and the evidence pool remain fixed. Critic removal is a distinct condition with supported-claim-retention and empty-answer safeguards. The [evaluator validation report](EVALUATOR_VALIDATION_REPORT.md) documents the corrected smoke disagreement and residual model bias.

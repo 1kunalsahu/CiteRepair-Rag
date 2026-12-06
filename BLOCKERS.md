@@ -1,6 +1,19 @@
 # Blockers and limitations
 
-- `benchmark-v6-50` is permanently partial at 46/50 under its original source/config hashes; a corrected 50-question run requires the user's manual initiation under a new ID. No corrected full results exist yet.
+## 2026-12-06 EACR empirical limits
+
+- Four manual-only EACR variants are implemented with conservative synthetic-tested gates. No FEVER calibration, RAGTruth detection evaluation or ASQA EACR pilot was run automatically; their actual accuracy and removal/correction safety are unknown. FEVER SUPPORTS/REFUTES labels and RAGTruth spans cannot be relabeled as human judgments of safe ASQA sentence removal. The local Qwen quote-grounded verdict has structural checks but no measured accuracy on public labels.
+- Minimal factual correction currently supports only a single numeric token in a functional relation corroborated by two sources and repair NLI. Entity, negation, multiple-value and multi-claim rewriting abstains. Targeted recovery reranks only the shared permitted evidence pool to preserve paired-comparison fairness; broader retrieval would require a separately versioned protocol.
+- The 50-question ASQA final cohort remains untouched. Its published performance cannot be inferred from synthetic tests or prior v7 results. The researcher must manually run disjoint public development validation before using final evaluation claims.
+
+## Current EACR validation blockers (2026-12-05)
+
+- The exact model-internal reason for 0.018302 entailment on the Resident Evil 7 supporting span is unproven. Stored outputs contain probabilities and spans, not raw logits; rerunning that benchmark question is not authorized. Synthetic CUDA controls show correct label ordering and pair direction. Treat low entailment as uncertainty, not hallucination.
+- FEVER paper-dev/paper-test evidence pages overlap by 67 IDs; the new manual protocol filters test pairs with development pages. The official archive lacks 32 referenced pages, recorded in `data/public/fever/gold_pages_manifest.json`. FEVER NOT ENOUGH INFO lacks gold premises.
+- RAGTruth `implicit_true` spans and answer/context boundaries cannot certify safe sentence deletion. Public verification labels are not project-specific safe-edit labels. EACR edit gates are implemented and manual-only, but their empirical accuracy remains unvalidated. No artificial `human_adjudicated` flag is used.
+- The proposal PDF was rendered and visually checked. DOCX rendering remains blocked by missing `pdf2image`/LibreOffice in the available Windows renderer; native footnotes and same-source PDF build passed structural checks.
+
+- `benchmark-v6-50` remains permanently partial at 46/50 under its original source/config hashes. The user manually completed successor `benchmark-v7-50` at 50/50. Its results predate this critic-gate correction and remain historical.
 - Experimental critic removal has no disjoint human-adjudicated development calibration. The flag-only development run, two-reviewer adjudication and manual held-out evaluation remain required. Zero observed development false removals would not establish population safety.
 - Multi-source evidence selection is conservative and confined to the five-document retrieved pool. If complete relevant evidence cannot fit 512 tokens, verification defers; no silent CPU/off-device fallback or evidence truncation is authorized.
 

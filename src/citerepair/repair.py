@@ -6,7 +6,8 @@ from .factual import assess, nli_premise, verified_perturbation, joint_nli_premi
 from .retrieval import tokens
 
 CORE_METHODS = ['SCR', 'NCR', 'CECR', 'MEGCR', 'SCCR']
-METHODS = CORE_METHODS + ['SCCR_LITE', 'SCCR_FULL', 'SCCR_CRITIC', 'SCCR_CRITIC_EXPERIMENTAL']
+EACR_METHODS = ['EACR_CITATION', 'EACR_CRITIC_REMOVE', 'EACR_CRITIC_REPAIR', 'EACR_FULL']
+METHODS = CORE_METHODS + ['SCCR_LITE', 'SCCR_FULL', 'SCCR_CRITIC', 'SCCR_CRITIC_EXPERIMENTAL'] + EACR_METHODS
 BASELINES = ['UNCHANGED', 'SEMANTIC_TOP1', 'NLI_TOP1', 'KEYWORD_TOP1',
              'KEYWORD_SEMANTIC_INSPIRED', 'ALCE_POSTHOC_INSPIRED',
              'BERTSCORE_INSPIRED', 'LLM_SELECT_INSPIRED', 'CRITIC_DELETE_INSPIRED']
@@ -151,7 +152,7 @@ def verify_joint_selection(decision, claim, docs, hf, cfg):
 def select(method, claim, edges, cfg):
     if method not in METHODS + BASELINES:
         raise ValueError(method)
-    if method in ('SCCR_CRITIC', 'SCCR_CRITIC_EXPERIMENTAL'):
+    if method in ('SCCR_CRITIC', 'SCCR_CRITIC_EXPERIMENTAL') or method in EACR_METHODS:
         method = 'SCCR'
     if not edges or not claim.atoms:
         raise ValueError('Citation selection requires atomic claims and evidence edges')

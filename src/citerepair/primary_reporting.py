@@ -41,7 +41,11 @@ def write_primary(directory: Path, records, provenance):
     labels = {'UNCHANGED': 'Original RAG (UNCHANGED)',
               'SCCR_LITE': 'SCCR-Lite', 'SCCR_FULL': 'SCCR-Full',
               'SCCR_CRITIC': 'SCCR + Critic Removal',
-              'SCCR_CRITIC_EXPERIMENTAL': 'SCCR + Experimental Critic'}
+              'SCCR_CRITIC_EXPERIMENTAL': 'SCCR + Experimental Critic',
+              'EACR_CITATION': 'EACR Citation (experimental)',
+              'EACR_CRITIC_REMOVE': 'EACR Critic Remove (experimental)',
+              'EACR_CRITIC_REPAIR': 'EACR Critic Repair (experimental)',
+              'EACR_FULL': 'EACR Full (experimental)'}
     if (provenance.get('operating_mode') == 'citation+critic' and
             provenance.get('critic_action') == 'remove' and
             'SCCR_CRITIC' not in provenance.get('methods', ())):

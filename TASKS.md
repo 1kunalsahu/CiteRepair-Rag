@@ -1,23 +1,44 @@
 # Tasks
 
+## 2026-12-05 EACR/public-label phase
+
+### 2026-12-06 recovery checkpoint
+
+- [x] Recover uncommitted changes and verify real FEVER/RAGTruth annotations, source split counts, predeclared 50-question final cohort and dataset digest without inference.
+- [x] Finish a bounded manual-only EACR edit path: four selectable arms, original-citation state, claim-specific recovery, two-source quoted conflict gate, narrow numeric correction with repair-NLI reverification, removal completeness guard, independent post-correction evaluation and exact preservation assertions.
+- [x] Run the full synthetic unit/integration suite; no calibration, pilot, benchmark, ablation, cross-model or new smoke question was executed.
+- [ ] Researcher manually runs FEVER and RAGTruth public-label validation, EACR development comparison and later untouched final cohort. These are not automatic tasks.
+- [ ] Empirically establish local critic verdict accuracy, safe-removal precision, correction accuracy and completeness on independent labels. Public FEVER/RAGTruth labels do not certify ASQA sentence editing.
+- [ ] Extend minimal corrections beyond corroborated single-number functional claims only if evidence and independent safety validation support it.
+
+- [x] Audit actual v7/critic-dev evidence and NLI configuration; run only synthetic CUDA label/logit controls.
+- [x] Correct experimental critic's asymmetric lexical anchor and unrelated-document contradiction gate, with regressions.
+- [x] Download official FEVER labels/wiki archive, inspect existing RAGTruth and license/split provenance; record 32 missing wiki pages.
+- [x] Implement manual FEVER single-sentence verification and development-only isotonic support calibration; predeclare source-disjoint ASQA final cohort.
+- [x] Add manual-only EACR citation arm, six-state diagnostic, validated local critic quote parser and controlled corruption source/builder; retain legacy methods.
+- [x] Update research proposal source, DOCX/PDF, IEEE draft, dashboard warning and methodology audit.
+- [ ] Manually execute public FEVER development calibration and page-disjoint test validation; separately validate RAGTruth detection. Do not automatically run them.
+- [ ] Independently validate local Qwen verdict **accuracy**, correction and removal safety on disjoint development labels. Operational gates are implemented and available only through explicit manual non-smoke runs; their effectiveness is unmeasured.
+- [ ] Manually execute the new pilot/development/final comparison only after development protocol is frozen. Final cohort must remain untouched meanwhile.
+
 - [x] Diagnose four benchmark-v6 failures from immutable checkpoint, logs, cached claims and stored answers.
 - [x] Fix sentence-leading citation insertion without weakening exact preservation; select complete tokenizer-counted multi-source NLI spans and defer incomplete evidence.
 - [x] Add separate experimental critic, targeted evidence recovery, human-development threshold workflow, answer-completeness gates and dashboard diagnostics.
-- [ ] User manually runs `benchmark-v7-50` with 46 verified historical answers and explicit regeneration of four, then reviews 50/50 coverage and primary pooled metrics.
+- [x] User manually ran `benchmark-v7-50`; 50/50 completed and stored pooled primary metrics reviewed. It remains a historical pre-gate protocol.
 - [ ] User manually obtains disjoint development data and adjudicated labels, calibrates the experimental critic, and runs held-out paired comparison; no effectiveness claim before this.
 
 - [x] Audit stored pilot-v5 repair/independent verifier disagreements and Virginia evidence without new inference.
 - [x] Add conservative SCCR + Critic Removal arm paired with citation-only SCCR, explicit evidence states, lexical support veto, corroborated-conflict and answer-completeness gates.
-- [ ] User manually initiates `pilot-v6-critic-paired` and reviews complete paired outputs, independent supported-claim retention and human labels before any removal-effectiveness claim.
+- [x] User manually initiated `pilot-v6-critic-paired`; its checkpoint is complete. Human safe-removal labels remain unavailable.
 
 - [x] Audit the completed pilot-v4-10 output and correct forward ownership of sentence-leading citations, citation-group grammar, and omitted atomic factual qualifiers with synthetic regressions.
 - [x] Label pooled primary aggregation explicitly in new reports and dashboard displays without adding macro averages to primary results.
-- [ ] User manually runs a fresh pilot-v5-10 with hash-verified answer reuse from pilot-v4-10; inspect coverage and corrected pooled metrics before drawing research conclusions.
+- [x] User manually ran pilot-v5-10 with hash-verified answer reuse from pilot-v4-10; its checkpoint is complete.
 
 - [x] Audit pilot-v3-10 atomic extraction response, nine completed logs and checkpoint without new inference.
 - [x] Add deterministic parent-ID validation, duplicate merge, structured retry, conservative fallback and provenance.
 - [x] Add explicitly labeled 9/10 partial reporting and verified historical-answer reuse for a new manual pilot.
-- [ ] User manually initiates pilot-v4-10, confirms complete coverage, and generates completed-run report.
+- [x] User manually ran pilot-v4-10; 10/10 completed and its historical report was reviewed.
 
 - [x] Preserve full master prompt and overriding instructions; correct provenance.
 - [x] Create separate local repository, environment, datasets, primary model and pinned HF models.

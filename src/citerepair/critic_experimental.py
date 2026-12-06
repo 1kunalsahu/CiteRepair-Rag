@@ -38,10 +38,16 @@ def apply_experimental(claims, decisions, features, docs, hf, cfg):
     for claim, decision, edges, recovered in zip(claims, decisions, features, recoveries, strict=True):
         initial_support = decision['evidence_status'] in ('supported', 'conflicting')
         anchors = [d['id'] for d in docs if lexical_support_anchor(claim, d)]
-        complete = all(r['selection']['available'] and r['selection']['coverage_complete'] for r in recovered)
+        complete = bool(recovered) and all(r['selection']['available'] and
+                                           r['selection']['coverage_complete'] for r in recovered)
         all_edges = list(edges) + [r['probabilities'] for r in recovered if 'probabilities' in r]
         max_entailment = max((e['entailment'] for e in all_edges), default=1.0)
-        max_contradiction = max((e['contradiction'] for e in all_edges), default=0.0)
+        # An unrelated passage can receive a large NLI contradiction score.
+        # Only explicit factual conflicts for the same claim can support a
+        # contradiction diagnosis; otherwise this is uncertainty/absence.
+        explicit_conflicts = [e for e in edges if e.get('factual', {}).get('conflicts')
+                              and e.get('factual', {}).get('shared_entities')]
+        max_contradiction = max((e['contradiction'] for e in explicit_conflicts), default=0.0)
         has_support = initial_support or all(any(
             r['atom'] == atom and r.get('probabilities', {}).get('entailment', 0) >= cfg['entailment_threshold'] and
             r.get('probabilities', {}).get('contradiction', 1) <= cfg['contradiction_threshold']
@@ -51,7 +57,7 @@ def apply_experimental(claims, decisions, features, docs, hf, cfg):
             category = 'supported_after_recovery' if recovered else 'supported'
         elif anchors or not complete:
             category = 'uncertain'
-        elif decision['evidence_status'] == 'contradicted' or max_contradiction >= cfg['contradiction_detection_threshold']:
+        elif max_contradiction >= cfg['contradiction_detection_threshold']:
             category = 'contradictory_evidence'
         else:
             category = 'insufficient_evidence_in_pool'

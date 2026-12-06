@@ -70,6 +70,13 @@ else:
     folder = ROOT / 'results' / run
     manifest = read_json(folder / 'manifest.json')
     st.warning(f"{manifest['run_mode']} results. Smoke results are diagnostic, not research conclusions.")
+    if any(name.startswith('EACR_') for name in manifest['methods']):
+        st.info('EACR arms are experimental. Numeric correction and corroborated-conflict removal '
+                'are narrowly gated and have not been validated for ASQA safe editing. '
+                'Public FEVER/RAGTruth checks and manual development comparisons remain pending.')
+    if run in ('benchmark-v7-50', 'critic-dev-20'):
+        st.caption('Historical verifier protocol: these immutable results precede the unrelated-evidence '
+                   'critic gate correction. Rerun under a new ID before comparing revised methods.')
     st.caption(f"Stored model: {manifest['config']['primary_model']} | Dataset: {manifest['dataset']} | Mode: {manifest['operating_mode']}")
     checkpoint = read_json(folder / 'checkpoint.json')
     if checkpoint['status'] != 'complete':
@@ -86,7 +93,7 @@ else:
     if primary:
         rows = primary['metrics']
         method_names = [row['method'] for row in rows]
-        proposed = next((name for name in ('SCCR + Experimental Critic', 'SCCR + Critic Removal', 'SCCR')
+        proposed = next((name for name in ('EACR Full (experimental)', 'SCCR + Experimental Critic', 'SCCR + Critic Removal', 'SCCR')
                          if name in method_names), method_names[0])
         method = st.selectbox('Proposed or comparison method', method_names,
                               index=method_names.index(proposed) if proposed in method_names else 0)

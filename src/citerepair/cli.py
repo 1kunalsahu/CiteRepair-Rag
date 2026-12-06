@@ -27,9 +27,24 @@ def main():
     sub.add_parser('prepare-data')
     sub.add_parser('prepare-models')
     sub.add_parser('validate')
+    sub.add_parser('public-data-audit')
+    sub.add_parser('fever-extract')
+    fever = sub.add_parser('fever-validate')
+    fever.add_argument('--split', choices=['paper_dev', 'paper_test'], required=True)
+    fever.add_argument('--output', type=Path, required=True)
+    fever.add_argument('--manual', action='store_true', required=True)
+    fever_cal = sub.add_parser('fever-calibrate')
+    fever_cal.add_argument('--validation', type=Path, required=True)
+    fever_cal.add_argument('--output', type=Path, required=True)
+    fever_cal.add_argument('--manual', action='store_true', required=True)
+    fever_source = sub.add_parser('fever-controlled-source')
+    fever_source.add_argument('--output', type=Path, required=True)
+    fever_source.add_argument('--limit', type=int, default=100)
+    fever_source.add_argument('--manual', action='store_true', required=True)
     runner = sub.add_parser('run')
     runner.add_argument('--mode', choices=['smoke', 'pilot', 'benchmark'], default='smoke')
     runner.add_argument('--start', type=int, default=0, help='Zero-based dataset offset; manual development/evaluation split')
+    runner.add_argument('--question-ids-file', type=Path, help='Source-disjoint predeclared ASQA cohort JSON for manual evaluation')
     runner.add_argument('--dataset', choices=['asqa', 'eli5'], default='asqa')
     group = runner.add_mutually_exclusive_group()
     group.add_argument('--count', type=int, default=1)
@@ -45,6 +60,8 @@ def main():
     runner.add_argument('--secondary', action='store_true')
     runner.add_argument('--ablation', choices=ABLATIONS, default='none')
     runner.add_argument('--retrieval-mode', choices=['hybrid', 'vanilla'], default='hybrid')
+    runner.add_argument('--eacr-selector', choices=['SCCR', 'CECR', 'MEGCR'], default='SCCR',
+                        help='Prespecified EACR citation selector; alternatives are for manual development comparison')
     for command in ['evaluate', 'report', 'update-paper', 'partial-report']:
         p = sub.add_parser(command)
         p.add_argument('--run-id', required=True)
@@ -66,6 +83,10 @@ def main():
     cor.add_argument('--input', type=Path, required=True)
     cor.add_argument('--output', type=Path, required=True)
     cor.add_argument('--manual', action='store_true', required=True)
+    controlled = sub.add_parser('controlled-build')
+    controlled.add_argument('--input', type=Path, required=True)
+    controlled.add_argument('--output', type=Path, required=True)
+    controlled.add_argument('--manual', action='store_true', required=True)
     rag = sub.add_parser('ragtruth')
     rag.add_argument('--count', type=int, default=50)
     rag.add_argument('--manual', action='store_true', required=True)
@@ -112,18 +133,35 @@ def main():
         print('CUDA UUID:', initialize())
         Ollama(cfg).verify_server()
         print('CUDA-only server log validation passed')
+    elif args.command == 'public-data-audit':
+        from .public_labels import main as audit_public
+        audit_public()
+    elif args.command == 'fever-extract':
+        from .public_labels import extract_fever_evidence
+        print(json.dumps(extract_fever_evidence(), ensure_ascii=True))
+    elif args.command == 'fever-validate':
+        from .public_protocol import run as validate_fever
+        print(validate_fever(args.split, args.output))
+    elif args.command == 'fever-calibrate':
+        from .public_protocol import calibrate_development
+        print(calibrate_development(args.validation, args.output))
+    elif args.command == 'fever-controlled-source':
+        from .public_protocol import export_controlled_sources
+        print(export_controlled_sources(args.output, args.limit, cfg['seed']))
     elif args.command == 'run':
         from .experiments import run
         if args.secondary:
             cfg['primary_model'] = cfg['secondary_model']
         cfg['ablation'] = args.ablation
         cfg['retrieval_mode'] = args.retrieval_mode
+        cfg['eacr_selector'] = args.eacr_selector
         if args.critic_action:
             cfg['critic_action'] = args.critic_action
         if args.critic_calibration:
             cfg['critic_calibration'] = str(args.critic_calibration.resolve())
         print(run(cfg, args.dataset, None if args.all else args.count, args.methods, args.operating_mode,
-                  args.mode, args.manual, args.run_id, args.resume, args.reuse_answers_from, args.start))
+                  args.mode, args.manual, args.run_id, args.resume, args.reuse_answers_from,
+                  args.start, args.question_ids_file))
     else:
         from . import analysis
         if args.command == 'statistics':
@@ -153,6 +191,9 @@ def main():
             print(export_development_labels(args.run_id, args.output))
         elif args.command == 'corrupt':
             analysis.corrupt(args.input, args.output, cfg['seed'])
+        elif args.command == 'controlled-build':
+            from .controlled import build
+            print(build(args.input, args.output, cfg))
         elif args.command == 'ragtruth':
             analysis.ragtruth(cfg, args.count)
         elif args.command == 'ragtruth-score':

@@ -33,5 +33,6 @@
   "ablation": "none",
   "retrieval_mode": "hybrid",
   "critic_action": "flag",
-  "critic_calibration": null
+  "critic_calibration": null,
+  "eacr_selector": "SCCR"
 }

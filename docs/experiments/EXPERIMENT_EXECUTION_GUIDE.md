@@ -1,5 +1,74 @@
 # Manual experiment execution guide
 
+## EACR/public-label protocol (manual research only; 2026-12-05)
+
+Run commands from the project root in PowerShell. Initialize every new shell with `. .\scripts\Initialize-Gpu.ps1`; start the dedicated CUDA Ollama server with `& .\scripts\Start-OllamaCuda.ps1` in its own initialized shell before any ASQA experiment. Verify logs and full GPU placement with `ollama ps`. The `fever-validate` and controlled-build commands use the pinned CUDA NLI models sequentially. None of the commands below is launched by setup, tests or dashboard startup. No new ASQA pilot or public calibration was executed while preparing this guide.
+
+The official [FEVER label files](https://fever.ai/dataset/fever.html) and 2017 `wiki-pages.zip` were already downloaded to ignored `data/public/fever/`; avoid downloading them again. For a clean machine only, use `curl.exe -fL -o data\public\fever\train.jsonl https://fever.ai/download/fever/train.jsonl` and analogous `paper_dev.jsonl`, `paper_test.jsonl`, and `wiki-pages.zip` URLs. The wiki archive is approximately 1.6 GB compressed; extracted gold pages, labels, cache and logs require additional disk. The existing [RAGTruth files](https://github.com/ParticleMedia/RAGTruth) are under ignored `data/ragtruth/`. Confirm local hashes/counts and re-extract official gold evidence without inference:
+
+```powershell
+& .\.venv\Scripts\python.exe -m citerepair.cli public-data-audit
+& .\.venv\Scripts\python.exe -m citerepair.cli fever-extract
+```
+
+The audit writes `data/public/provenance.json`; extraction writes `data/public/fever/gold_pages.jsonl` and `gold_pages_manifest.json`. The official archive lacks 32 of 2,892 referenced pages. These remain explicit exclusions. Source-disjoint FEVER development and paper-test verifier checks are **manual calibration/evaluation**, not ASQA benchmarks:
+
+```powershell
+. .\scripts\Initialize-Gpu.ps1
+& .\.venv\Scripts\python.exe -m citerepair.cli fever-validate --split paper_dev --output results\public-fever-dev.json --manual
+& .\.venv\Scripts\python.exe -m citerepair.cli fever-calibrate --validation results\public-fever-dev.json --output configs\fever-public-support.json --manual
+& .\.venv\Scripts\python.exe -m citerepair.cli fever-validate --split paper_test --output results\public-fever-test.json --manual
+```
+
+Development writes gold labels, predicted probabilities and confusion counts; calibration writes a FEVER-only isotonic support map with `human_adjudicated: false`; test writes separate page-disjoint coverage and confusion counts. FEVER NOT ENOUGH INFO is excluded because it has no gold premise. The test command does not tune thresholds or feed its labels into EACR. Expect minutes to hours depending on cache and GPU; monitor VRAM and temperature with `nvidia-smi`. Do not present these as ASQA Faithfulness/UCR/Citation F1.
+
+The existing `ragtruth-score` command remains a **manual detection evaluation** on response-offset predictions. `implicit_true`, ambiguous or poor-quality spans must not be converted to safe-removal labels. For controlled corruption, first export a deterministic supported FEVER development fixture and then machine-check substitutions with both pinned NLI models. Generated results are separate from natural ASQA/RAGTruth results:
+
+```powershell
+& .\.venv\Scripts\python.exe -m citerepair.cli fever-controlled-source --output data\public\fever\controlled-source.json --limit 100 --manual
+& .\.venv\Scripts\python.exe -m citerepair.cli controlled-build --input data\public\fever\controlled-source.json --output results\controlled-fever-dev.json --manual
+```
+
+The source file contains FEVER SUPPORTS evidence sentence IDs and distractors. The output records original claims/citations, corruption type and seed, machine-check probabilities and explicit skipped examples. It covers wrong/missing citations, entity/number/date/negation changes and irrelevant evidence injection when applicable. Machine-checked mutations are not human-verified false claims. Runtime is proportional to supported examples and candidate distractors; start with a small manual `--limit` and watch GPU placement.
+
+For a **new, manually initiated** ten-question ASQA EACR pilot on development questions 70-79, pairing unchanged RAG, five legacy methodologies and all four EACR arms on identical answers/evidence, run:
+
+```powershell
+& .\.venv\Scripts\python.exe -m citerepair.cli run --mode pilot --start 70 --count 10 --methods UNCHANGED SCR NCR CECR MEGCR SCCR EACR_CITATION EACR_CRITIC_REMOVE EACR_CRITIC_REPAIR EACR_FULL --operating-mode citation+critic --manual --run-id eacr-pilot-dev-10
+& .\.venv\Scripts\python.exe -m citerepair.cli report --run-id eacr-pilot-dev-10 --manual
+```
+
+This writes `results/eacr-pilot-dev-10/manifest.json`, `checkpoint.json`, per-question traces, and a clearly labeled pooled three-metric report. It generates new original answers because these questions were not part of the stored first-70 runs; do not reuse answer logs from unrelated IDs. The ASQA smoke ledger is untouched. This is an estimated multi-minute local 6 GB GPU run, **not** an authorized automatic test. Resume by repeating the exact `run` command with `--resume` before generating the report; changed code/configuration requires a new run ID. EACR edits are experimental, limited to corroborated single-number corrections or one guarded removal, and have no measured safe-edit accuracy. Inspect edit traces and completeness before drawing conclusions.
+
+For a separate 50-question manual development comparison, use questions 80-129:
+
+```powershell
+& .\.venv\Scripts\python.exe -m citerepair.cli run --mode benchmark --start 80 --count 50 --methods UNCHANGED SCR NCR CECR MEGCR SCCR EACR_CITATION EACR_CRITIC_REMOVE EACR_CRITIC_REPAIR EACR_FULL --operating-mode citation+critic --manual --run-id eacr-development-50
+& .\.venv\Scripts\python.exe -m citerepair.cli report --run-id eacr-development-50 --manual
+```
+
+`--eacr-selector CECR` or `--eacr-selector MEGCR` may be used only in **distinct manually initiated development run IDs**, never as a post-hoc change to a completed manifest. All arms share the same generated answer and selected five-document pool within a run. The report writes pooled three-metric `primary_metrics.csv`/`.json` in `results/<run-id>/` and separate diagnostics. Expect substantially longer runtime than the pilot, up to the configured 6 GB GPU envelope and per-question trace storage. A manual ablation example uses a fresh run ID and the existing `--ablation` switch:
+
+```powershell
+& .\.venv\Scripts\python.exe -m citerepair.cli run --mode benchmark --start 80 --count 50 --methods UNCHANGED SCCR --ablation no_graph --operating-mode citation-only --manual --run-id eacr-dev-no-graph-50
+```
+
+The **untouched final** 50-question ASQA cohort is predeclared in `configs/cohorts/final-asqa-50.json` and excludes all source IDs from the first 130 questions. Run it only after manual public-label validation, development comparison, safe-edit review and protocol freeze. The edit arms are runnable but their empirical safety is unvalidated:
+
+```powershell
+& .\.venv\Scripts\python.exe -m citerepair.cli run --mode benchmark --question-ids-file configs\cohorts\final-asqa-50.json --methods UNCHANGED SCR NCR CECR MEGCR SCCR EACR_CITATION EACR_CRITIC_REMOVE EACR_CRITIC_REPAIR EACR_FULL --operating-mode citation+critic --manual --run-id eacr-final-50
+& .\.venv\Scripts\python.exe -m citerepair.cli report --run-id eacr-final-50 --manual
+& .\.venv\Scripts\python.exe -m citerepair.cli statistics --run-id eacr-final-50 --metric citation_f1 --manual
+```
+
+Do **not** execute the final command yet: it would consume the held-out cohort before safe editing is validated. An interrupted run resumes by repeating its exact `run` command with `--resume`; the cohort file, configuration and source digest are pinned. The statistics command performs paired question-level bootstrap/sign-flip analysis only after a complete manually initiated benchmark. The dashboard is read-only and displays only Faithfulness, UCR and Citation F1 as primary metrics:
+
+```powershell
+& .\.venv\Scripts\python.exe -m streamlit run .\dashboard.py
+```
+
+`EACR_CRITIC_REMOVE`, `EACR_CRITIC_REPAIR` and `EACR_FULL` are reserved CLI names that currently raise a clear validation error. There is no honest executable command for those arms until claim-specific recovery, **validation of** local Qwen evidence-span verdicts, calibrated safe-edit gates, correction reverification and completeness validation are implemented. No paper result should be generated from them meanwhile.
+
 ## Benchmark-v6 recovery and separate experimental critic (manual only)
 
 The immutable `benchmark-v6-50` is **partial, 46/50**. Four failures were diagnosed without rerunning it; see the [benchmark-v6 audit](../research/BENCHMARK_V6_RELIABILITY_AND_CRITIC_AUDIT.md). Execute these commands from the project root in PowerShell. Initialize the dedicated NVIDIA UUID in every new shell and start the project Ollama server separately if it is not already running:

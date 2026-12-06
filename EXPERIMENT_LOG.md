@@ -1,5 +1,13 @@
 # Experiment and validation log
 
+## 2026-12-06 recovery validation
+
+Read-only public-data audit verified 145,449 FEVER train, 9,999 each paper-dev/test, 17,790 RAGTruth responses and zero RAGTruth train/test source-ID overlap. Of 6,035 materialized single-gold-sentence paper-test candidates, 219 were excluded for development-page overlap, leaving 5,816 page-disjoint candidates before token-length filtering. The 50-question ASQA final cohort and stored dataset digest validated without execution. Bounded manual-only EACR edit arms and preservation/evaluation safeguards were added. Synthetic unit/integration tests: 123 passed, 0 failed; dashboard AppTest: zero exceptions. No public calibration, RAGTruth scoring, pilot, benchmark, ablation, cross-model run, or additional ASQA smoke question was executed. Prior synthetic CUDA diagnostic is recorded in the GPU report; no new telemetry measurement was made.
+
+## 2026-12-05 read-only audit and synthetic validation
+
+Inspected historical `benchmark-v7-50` and `critic-dev-20`; did not regenerate any ASQA answer or run a pilot, benchmark, public-label calibration, ablation or cross-model experiment. Ran synthetic CUDA NLI controls on the RTX 4050 for both pinned verifier models; exact/paraphrase support and numerical/entity/date/negation perturbations behaved as documented in the [audit](docs/research/EACR_PUBLIC_LABELS_AUDIT.md). Prepared FEVER data and recorded RAGTruth provenance without inference. Unit/integration suite: 120 passed, 0 failed at this checkpoint. The cumulative ASQA smoke ledger was untouched.
+
 ## 2026-12-05 benchmark-v6 read-only diagnosis and synthetic validation
 
 Inspected stored 46/50 partial benchmark and four failed inference logs. Claim-preservation failures reproduced from both stored answers by synthetic citation insertion; corrected renderer preserves citation-stripped bytes. Full multi-source DeBERTa pairs in two failed answers measured 740 and 520 tokens; complete selected windows measured 248 and 113 tokens with claim-term coverage. Repair critic categories across 114 stored claims: 61 supported, 31 insufficient, 21 uncertain, one contradictory, zero removed. CECR/MEGCR and SCCR citations differed on 13 claims. Read-only answer provenance verified 46 reusable logs; exactly four failed IDs require new-run regeneration. Synthetic suite: **101 passed, 0 failed**. Streamlit stored-run test harness: **0 exceptions**. No new ASQA inference, pilot, benchmark, ablation or cross-model run was executed.

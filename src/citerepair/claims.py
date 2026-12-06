@@ -118,7 +118,7 @@ def render(answer, claims, decisions, critic=False, action='flag'):
         if critic and decision.get('remove_claim', False) and action == 'remove':
             edits.append((claim.start, claim.end, ''))
             continue
-        if decision['citations'] == claim.citations:
+        if decision['citations'] == claim.citations and not decision.get('replacement_claim'):
             continue
         raw = claim.source
         matches = list(CITATION.finditer(raw))
@@ -140,10 +140,28 @@ def render(answer, claims, decisions, critic=False, action='flag'):
             if terminal:
                 pos = terminal.start()
             result = raw[:pos] + replacement + raw[pos:]
+        if decision.get('replacement_claim'):
+            if raw.count(claim.text) != 1 or result.count(claim.text) != 1:
+                raise AssertionError('Correction cannot be anchored to exactly one original claim')
+            result = result.replace(claim.text, decision['replacement_claim'], 1)
+            expected = strip_citations(raw).replace(claim.text, decision['replacement_claim'], 1)
+            if strip_citations(result) != expected:
+                raise AssertionError('Correction changed text outside the targeted claim')
+        elif strip_citations(result) != strip_citations(raw):
+            raise AssertionError('Claim text preservation violated')
         edits.append((claim.start, claim.end, result))
     result = answer
     for start, end, text in reversed(edits):
         result = result[:start] + text + result[end:]
-    if not (critic and action == 'remove') and strip_citations(result) != strip_citations(answer):
+    expected = answer
+    for claim, decision in reversed(list(zip(claims, decisions, strict=True))):
+        if critic and action == 'remove' and decision.get('remove_claim', False):
+            expected = expected[:claim.start] + expected[claim.end:]
+        elif decision.get('replacement_claim'):
+            if claim.source.count(claim.text) != 1:
+                raise AssertionError('Correction cannot be anchored to exactly one original claim')
+            corrected = claim.source.replace(claim.text, decision['replacement_claim'], 1)
+            expected = expected[:claim.start] + corrected + expected[claim.end:]
+    if strip_citations(result) != strip_citations(expected):
         raise AssertionError('Claim text preservation violated')
     return result

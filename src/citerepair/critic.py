@@ -18,7 +18,11 @@ def lexical_support_anchor(claim, document):
     if numbers and numbers <= set(NUMBER.findall(source)) and len(_words(claim.text) & _words(source)) >= 3:
         return True
     words = [w for w in re.findall(r'\w+', fold(claim.text)) if w not in _STOP]
-    return any(' '.join(words[i:i + 5]) in ' '.join(re.findall(r'\w+', source))
+    # Compare content-token sequences on both sides. Previously the source kept
+    # stopwords while the claim dropped them, missing near-verbatim support.
+    source_words = [w for w in re.findall(r'\w+', source) if w not in _STOP]
+    source_phrase = ' '.join(source_words)
+    return any(' '.join(words[i:i + 5]) in source_phrase
                for i in range(max(0, len(words) - 4)))
 
 

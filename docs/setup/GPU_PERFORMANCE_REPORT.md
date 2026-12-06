@@ -1,5 +1,9 @@
 # RTX 4050 CUDA performance report
 
+## 2026-12-06 public-label diagnostic continuation
+
+The synthetic pinned-model diagnostic in `scripts/diagnose_nli.py` ran on the selected RTX 4050 as `cuda:0`. It checked the configured NLI label mapping, premise/hypothesis order, raw logits and softmax for exact support, paraphrase, numerical, entity, temporal and negation examples. A read-only `nvidia-smi -L` recheck returned UUID `GPU-08428519-db5c-4b58-28d1-a48c5e10ebc8`; `ollama ps` showed no currently loaded model, so no new Ollama placement assertion is made. The stored Resident Evil 7 trace remains a contextual false negative with 0.018302 repair-NLI entailment despite a near-verbatim supporting span. This diagnostic did not rerun that benchmark question, measure a throughput optimum, or execute public-label calibration. No new VRAM peak or generation-speed measurement was collected in this continuation; the prior measurements below remain the latest actual telemetry.
+
 Updated 2026-12-05. Device: NVIDIA GeForce RTX 4050 Laptop GPU, UUID `GPU-08428519-db5c-4b58-28d1-a48c5e10ebc8`, 6,141 MiB reported VRAM, manufacturer maximum power rating 140 W. System RAM: 16 GB. NVIDIA is selected via `CUDA_VISIBLE_DEVICES`; no AMD inference, Vulkan, ROCm or DirectML execution is configured. The dedicated Ollama server log confirms CUDA discovery and the disabled alternative backends.
 
 ## Measured one-question smoke, not an optimization sweep

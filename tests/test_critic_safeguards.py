@@ -1,6 +1,7 @@
 """Synthetic critic safety checks; no ASQA inference or evaluator-model decisions."""
 from citerepair.claims import segment, render
-from citerepair.critic import apply_safeguards, verdict
+from citerepair.critic import apply_safeguards, verdict, lexical_support_anchor
+from citerepair.critic_experimental import apply_experimental
 from citerepair.experiments import run
 import pytest
 
@@ -66,3 +67,27 @@ def test_integrated_comparison_requires_manual_pair_and_removal_mode():
     with pytest.raises(ValueError, match='SCCR_CRITIC requires'):
         run({'critic_action': 'flag'}, methods=['SCCR', 'SCCR_CRITIC'], run_mode='pilot', manual=True,
             operating_mode='citation+critic')
+
+
+def test_support_anchor_normalizes_both_claim_and_source():
+    claim = segment('Ethan Winters is drawn to a derelict plantation in Dulvey, Louisiana, by a message from his wife [3].')[0]
+    doc = {'id': 3, 'text': 'In 2017, Ethan Winters is drawn to a derelict plantation in Dulvey, Louisiana, by a message from his wife, Mia.'}
+    assert lexical_support_anchor(claim, doc)
+
+
+def test_unrelated_high_nli_contradiction_cannot_trigger_removal(monkeypatch):
+    monkeypatch.setattr('citerepair.critic_experimental.nli_tokenizer', lambda _: None)
+    claim = segment('Ethan Winters is drawn to a derelict plantation in Dulvey, Louisiana, by a message from his wife [3].')[0]
+    docs = [{'id': 1, 'text': 'The player controls Ethan Winters.'},
+            {'id': 2, 'text': 'In 2017, Ethan Winters is drawn to a derelict plantation in Dulvey, Louisiana, by a message from his wife, Mia.'},
+            {'id': 3, 'text': 'The series features action-oriented gameplay.'}]
+    edges = [{'doc': 1, 'atom': 0, 'entailment': .01, 'contradiction': .01, 'factual': {'conflicts': [], 'shared_entities': []}},
+             {'doc': 2, 'atom': 0, 'entailment': .0183, 'contradiction': .046, 'factual': {'conflicts': [], 'shared_entities': ['ethan winters']}},
+             {'doc': 3, 'atom': 0, 'entailment': .0001, 'contradiction': .903, 'factual': {'conflicts': [], 'shared_entities': []}}]
+    result = apply_experimental([claim], [decision('insufficient')], [edges], docs,
+                                None, {'critic_action': 'flag', 'entailment_threshold': .75,
+                                       'contradiction_threshold': .2,
+                                       'contradiction_detection_threshold': .75,
+                                       'nli_model': 'unused'})
+    assert result[0]['critic']['category'] == 'uncertain'
+    assert not result[0]['remove_claim']

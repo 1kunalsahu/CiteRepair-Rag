@@ -24,7 +24,7 @@ def figures():
     fig, ax = plt.subplots(figsize=(9, 5))
     ax.set(xlim=(0, 9), ylim=(0, 5))
     ax.axis('off')
-    labels = ['ALCE candidate pool\nBM25 + dense + RRF', 'Cross-encoder rerank\nQwen3-4B cited answer', 'Immutable sentences\nAtomic claim analysis', 'Semantic + NLI edges\nExisting citation audit', 'SCR / NCR / CECR\nMEGCR / SCCR selectors', 'Selective repair\nFlag or remove critic', 'Independent NLI\nPreservation + metrics', 'JSON + checkpoint\nGPU telemetry + dashboard']
+    labels = ['ALCE candidate pool\nBM25 + dense + RRF', 'Cross-encoder rerank\nQwen3-4B cited answer', 'Immutable sentences\nAtomic claim analysis', 'Semantic + NLI edges\nExisting citation audit', 'SCR / NCR / CECR\nMEGCR / SCCR selectors', 'EACR recovery + local quote\nGuarded edit or abstain', 'Independent NLI\nPreservation + metrics', 'JSON + checkpoint\nGPU telemetry + dashboard']
     positions = [(0.2,3.7),(2.5,3.7),(4.8,3.7),(7.1,3.7),(7.1,1.4),(4.8,1.4),(2.5,1.4),(0.2,1.4)]
     for label,(x,y) in zip(labels,positions):
         ax.add_patch(FancyBboxPatch((x,y),1.7,.8,boxstyle='round,pad=0.08',facecolor='#edf3f9',edgecolor='#294766'))
@@ -42,6 +42,8 @@ def figures():
     fig.tight_layout()
     fig.savefig(FIG/'architecture.png',dpi=220)
     fig.savefig(FIG/'architecture.svg')
+    svg = FIG/'architecture.svg'
+    svg.write_text('\n'.join(line.rstrip() for line in svg.read_text(encoding='utf-8').splitlines()) + '\n', encoding='utf-8')
     plt.close(fig)
     equations=[
         r'$\mathrm{RRF}(d)=\sum_{r\in\{\mathrm{BM25},\mathrm{dense}\}}\frac{1}{60+\mathrm{rank}_r(d)}$',
